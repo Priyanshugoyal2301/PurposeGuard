@@ -3,10 +3,10 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
-- Latest completed checkpoints: [PG-0003](checkpoints/PG-0003.md) and [PG-0004](checkpoints/PG-0004.md), benign replay and a direct-rule CLI.
-- Latest: [PG-0005](checkpoints/PG-0005.md), conservative provenance witnesses and synthetic smoke benchmark. Next: controlled collection and grouped, held-out evaluation.
-- Submitted proposal title retained. Research plans, architecture, four initial project skills, and example specifications have been drafted. V1 structural schemas, fixtures, and a tested offline direct-rule evaluator are present. No collector, held-out benchmark result or production deployment.
-- GitHub remote: not configured. Review the remote history when the owner supplies a link; don't assume the remote is empty.
+- Completed: [offline replay](checkpoints/PG-0004.md), [provenance smoke comparison](checkpoints/PG-0005.md), and [HTML export](checkpoints/PG-UI-0001.md).
+- Application-level pilots use reviewed CSV and document workloads, not third-party collection. The CSV trials exercise public data; the document trial exercises original samples.
+- Grouped benchmark comparisons distinguish authorization from possible dependency and do not infer exact byte flow. Small synthetic results do not establish a general advantage.
+- GitHub main is the published baseline; unpublished checkpoints must be imported and tested before any separate publication decision.
 - Open project decisions: semester deadlines, ownership, reviewer availability, acceptable Linux execution environment, and any institutional ethics or artifact requirements. Keep these as TBD, not guessed.
 
 ## Canonical context
@@ -22,5 +22,3 @@ Read this file first after any pause or handoff. Update it before closing a chec
 - [Decision records](docs/decisions/README.md)
 
 Do not store credentials, private identities, or raw user conversations in the repository. Record decisions, rationale, unresolved questions and project-relevant source references instead.
-
-Presentation checkpoint: [PG-UI-0001](checkpoints/PG-UI-0001.md) adds tested standalone HTML export. The core evaluator and the research limitations are unchanged.
