@@ -11,4 +11,15 @@ PurposeGuard is a defensive research prototype for checking whether a Python com
 5. [Contract and fixture examples](docs/05-specification-examples.md)
 6. [Repository agent instructions](AGENTS.md) and reusable skills in `.agents/skills/`.
 
-**Status:** Research and planning only. No application, runner, results, or approved publication exists in this folder yet. The minor milestone is offline deterministic replay; major adds controlled Linux collection and a reviewable report.
+## Offline quickstart
+
+Use Python 3.11 or 3.12 with the development requirement in `requirements-dev.txt`. From the repository root:
+
+```shell
+python -B -m unittest discover -s tests -v
+python -B -m purposeguard.replay --contract fixtures/synthetic/contracts/preview.json --manifest fixtures/synthetic/manifests/preview.json --trace fixtures/synthetic/traces/shared.jsonl
+```
+
+Exit 0 means the report was produced, not that the dependency passed. Exit 2 means invalid inputs; exit 1 means a file operation failed. Use `--out` to create a new report file without replacing an existing one.
+
+**Status:** The prototype replays synthetic observations and evaluates direct rules locally. It does not execute packages, collect events, verify actual data flow, or deploy a service. Path rules remain inconclusive. This is not a production security decision tool.

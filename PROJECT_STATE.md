@@ -3,9 +3,9 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
-- Latest completed checkpoint: [PG-0002](checkpoints/PG-0002.md), versioned structural interfaces.
-- Next tasks: PG-0003 benign fixture and oracle design; PG-0004 deterministic offline replay and evidence reporting.
-- Submitted proposal title retained. Research plans, architecture, four initial project skills, and example specifications have been drafted. V1 structural schemas and tests are present; there is no evaluator, collector or measured research result yet.
+- Latest completed checkpoints: [PG-0003](checkpoints/PG-0003.md) and [PG-0004](checkpoints/PG-0004.md), benign replay and a direct-rule CLI.
+- Next task: PG-0005, add provenance projection, equal-input baseline comparisons, and the research benchmark.
+- Submitted proposal title retained. Research plans, architecture, four initial project skills, and example specifications have been drafted. V1 structural schemas, fixtures, and a tested offline direct-rule evaluator are present. No collector, path evaluator, benchmark result or production deployment.
 - GitHub remote: not configured. Review the remote history when the owner supplies a link; don't assume the remote is empty.
 - Open project decisions: semester deadlines, ownership, reviewer availability, acceptable Linux execution environment, and any institutional ethics or artifact requirements. Keep these as TBD, not guessed.
 
