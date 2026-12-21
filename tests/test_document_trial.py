@@ -20,7 +20,7 @@ class DocumentTrialTests(unittest.TestCase):
         self.assertEqual([e["op"] for e in result["observations"]], ["file_read"] * 2)
 
     def test_export_entry_point_writes_and_verifies_manifest(self):
-        command = [sys.executable, "-m", "purposeguard.document_trial", "--workflow", "export"]
+        command = [sys.executable, "-B", "-m", "purposeguard.document_trial", "--workflow", "export"]
         result = json.loads(subprocess.check_output(command))
         self.assertTrue(result["output_created"])
         self.assertTrue(result["fixture_check_passed"])
