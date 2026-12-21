@@ -13,4 +13,6 @@ Use a stable PG identifier from the table. A checkpoint is not locked until its 
 | PG-0007 | Holdout experiment and major demo | Unassigned | Planned | Split frozen, metrics reproducible, negative findings retained |
 | PG-0008 | Manuscript and reproducibility artifact | Unassigned | Planned | Claims mapped to evidence and release scope approved |
 
+Application-level validation: [Iris](PG-REAL-0001.md), [Wine and Abalone](PG-REAL-0002.md), [local document workflows](PG-REAL-0003.md). Evaluation support: [declared split guard](PG-EVAL-0001.md) and [grouped synthetic comparisons](PG-EVAL-0002.md). These do not close PG-0006 or PG-0007.
+
 PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in parallel with separate file ownership. PG-0005 integrates both; PG-0006 must not change offline benchmark inputs without a versioned decision. PG-0007 depends on a frozen protocol and stable inputs.
