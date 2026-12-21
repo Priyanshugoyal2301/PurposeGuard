@@ -49,10 +49,10 @@ def _cli(contract, manifest, events):
     return {finding["rule_id"]: finding["verdict"] for finding in json.loads(result.stdout)["findings"]}
 
 
-def evaluate(data=DATA):
+def evaluate(data=DATA, *, require_split=False):
     corpus = json.loads((data / "corpus.json").read_text(encoding="utf-8"))
     split_path = data / "split.json"
-    if split_path.exists():
+    if require_split or split_path.exists():
         from purposeguard.split_guard import check_split
 
         split = json.loads(split_path.read_text(encoding="utf-8"))
@@ -97,4 +97,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", choices=("grouped", "grouped-v2"), default="grouped")
     args = parser.parse_args()
-    print(json.dumps(evaluate(DATA.parent / args.corpus), indent=2, sort_keys=True))
+    result = evaluate(DATA.parent / args.corpus, require_split=args.corpus == "grouped-v2")
+    print(json.dumps(result, indent=2, sort_keys=True))
