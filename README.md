@@ -25,3 +25,5 @@ Exit 0 means the report was produced, not that the dependency passed. Exit 2 mea
 **Status:** The prototype replays synthetic observations and evaluates direct rules locally. It also flags possible same-actor read/write dependencies under explicit path rules. It does not execute packages, collect events, verify actual data flow, or deploy a service. This is not a production security decision tool.
 
 Run the synthetic smoke benchmark with `python -B -m purposeguard.benchmark`. This is not a held-out research evaluation.
+
+Add `--format html --out report.html` to the replay command for a standalone browser report. The output is local and contains no scripts or external assets. Open the generated file in a browser; its coverage and findings describe only the supplied trace.

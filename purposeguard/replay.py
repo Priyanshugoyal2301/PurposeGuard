@@ -229,10 +229,16 @@ def main(argv=None):
     for name in ("contract", "manifest", "trace"):
         parser.add_argument(f"--{name}", required=True, type=Path)
     parser.add_argument("--out", type=Path, help="create a new report file instead of writing stdout")
+    parser.add_argument('--format', choices=('json', 'html'), default='json')
     args = parser.parse_args(argv)
     try:
         report = replay(args.contract, args.manifest, args.trace)
-        body = (json.dumps(report, ensure_ascii=True, sort_keys=True, indent=2) + "\n").encode()
+        if args.format == "html":
+            from purposeguard.render import render_report
+            contents = render_report(report)
+        else:
+            contents = json.dumps(report, ensure_ascii=True, sort_keys=True, indent=2)
+        body = (contents + "\n").encode("utf-8")
         if args.out is None:
             sys.stdout.buffer.write(body)
         else:

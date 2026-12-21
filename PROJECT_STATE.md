@@ -22,3 +22,5 @@ Read this file first after any pause or handoff. Update it before closing a chec
 - [Decision records](docs/decisions/README.md)
 
 Do not store credentials, private identities, or raw user conversations in the repository. Record decisions, rationale, unresolved questions and project-relevant source references instead.
+
+Presentation checkpoint: [PG-UI-0001](checkpoints/PG-UI-0001.md) adds tested standalone HTML export. The core evaluator and the research limitations are unchanged.
