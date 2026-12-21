@@ -11,3 +11,6 @@ PurposeGuard is a defensive, audit-only research prototype. Preserve the submitt
 
 ## Required checkpoint gates
 Read [Quality and security gates](docs/07-quality-and-security-gates.md) before any implementation. Keep the change minimal and do not lock the checkpoint until applicable build, tests and defensive checks are recorded as passing.
+
+## Independent agent roles
+Follow [checkpoint review, functional QA, and frontend ownership](docs/08-review-qa-frontend.md). Record independent verification before locking implementation checkpoints.
