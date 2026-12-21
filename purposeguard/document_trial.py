@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import time
 
-from purposeguard.replay import replay
+from purposeguard.replay import InputError, replay
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = {
@@ -22,7 +22,11 @@ EXPECTED = {
 
 
 def run_trial(workflow):
-    """Collect only explicit application read and write boundaries."""
+    """Collect only explicit application read and write boundaries.
+
+    output_created records existence before temporary-directory cleanup;
+    no export file is retained.
+    """
     if workflow not in ("preview", "export"):
         raise ValueError("unsupported workflow")
     run_id = f"document-{workflow}"
@@ -100,7 +104,14 @@ def run_trial(workflow):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--workflow", required=True, choices=("preview", "export"))
-    result = run_trial(parser.parse_args().workflow)
+    workflow = parser.parse_args().workflow
+    try:
+        result = run_trial(workflow)
+    except (OSError, InputError):
+        print(json.dumps({"error": {"code": "document_trial_failed",
+                                   "message": "The local document trial could not complete."}},
+                         sort_keys=True))
+        return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["fixture_check_passed"] else 2
 

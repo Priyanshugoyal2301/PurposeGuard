@@ -1,9 +1,14 @@
+import contextlib
+import io
 import json
 import subprocess
 import sys
 import unittest
 
-from purposeguard.document_trial import run_trial
+from unittest.mock import patch
+
+from purposeguard.document_trial import main, run_trial
+from purposeguard.replay import InputError
 
 
 class DocumentTrialTests(unittest.TestCase):
@@ -28,3 +33,19 @@ class DocumentTrialTests(unittest.TestCase):
                          ["file_read", "file_read", "file_write"])
         self.assertTrue(all(e["observer"] == "application" for e in result["observations"]))
         self.assertNotIn("Radishes", json.dumps(result))
+
+    def test_entry_point_redacts_setup_and_replay_errors(self):
+        failures = (
+            ("tempfile.TemporaryDirectory", OSError("private directory detail")),
+            ("replay", InputError("private replay detail")),
+        )
+        for dependency, failure in failures:
+            with self.subTest(dependency=dependency):
+                with patch("purposeguard.document_trial." + dependency, side_effect=failure):
+                    with patch.object(sys, "argv", ["document_trial", "--workflow", "preview"]):
+                        with contextlib.redirect_stdout(io.StringIO()) as output:
+                            self.assertEqual(main(), 2)
+                        self.assertEqual(json.loads(output.getvalue()), {
+                            "error": {"code": "document_trial_failed",
+                                      "message": "The local document trial could not complete."}
+                        })
