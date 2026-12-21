@@ -56,13 +56,13 @@ def evaluate():
         roles, health = manifest["resource_roles"], manifest["run_health"]
         if "expected_exact_dependency" in case:
             # Exact byte influence is not a report output. The methods only consume event metadata.
-            rows.append(dict(case=name, endpoint="exact_content_dependency", status=UNKNOWN))
+            rows.append(dict(case=name, endpoint="exact_content_dependency", illustrative_limit=UNKNOWN, scored=False))
             continue
         for rid, expected in case["expected"].items():
             rule = next(x for x in contract["direct_rules"] if x["id"] == rid)
             generic = dict(operation="file_write", role="fixture_output", result="success", effect="deny")
             contextual = _direct(events, roles, health, rule)
-            rows.append(dict(case=name, endpoint="output_write_authorization", expected=expected,
+            rows.append(dict(case=name, endpoint="output_write_authorization", expected=expected, run_health=health,
                              B0=_direct(events, roles, health, generic), B1=contextual,
                              B2=contextual, P=findings[rid]["verdict"]))
     writes = [r for r in rows if r["endpoint"] == "output_write_authorization"]

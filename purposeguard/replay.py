@@ -117,6 +117,8 @@ def _manifest(data, contract):
 
 
 def _contract_semantics(contract):
+    if contract["path_rules"] and not OPS <= set(contract["expected_event_classes"]):
+        raise InputError("contract: path rules require both read and write coverage classes")
     seen = set()
     for name, fields in (("direct_rules", ("operation", "role", "result")),
                          ("path_rules", ("source_role", "destination_role"))):

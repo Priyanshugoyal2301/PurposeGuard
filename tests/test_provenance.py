@@ -5,7 +5,7 @@ import unittest
 
 from purposeguard.benchmark import _reference_path, evaluate
 from purposeguard.provenance import candidate_path
-from purposeguard.replay import replay
+from purposeguard.replay import InputError, replay
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "fixtures" / "synthetic"
@@ -59,6 +59,20 @@ class ProvenanceTests(unittest.TestCase):
                         self.assertEqual((row["evidence_kind"], row["event_ids"]),
                                          ("possible_dependency", ["e1", "e3"]))
                         self.assertIn("not establish", row["limitation"])
+
+    def test_path_contract_requires_read_and_write_coverage(self):
+        contract = json.loads((FIXTURES / "contracts" / "export.json").read_text(encoding="utf-8"))
+        contract["direct_rules"] = []
+        contract["expected_event_classes"] = ["file_read"]
+        contract["path_rules"] = [dict(id="path", source_role="fixture_input",
+                                       destination_role="fixture_output", effect="deny",
+                                       required_evidence="possible_dependency")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "contract.json"
+            path.write_text(json.dumps(contract), encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "require both read and write"):
+                replay(path, FIXTURES / "manifests" / "matched.json",
+                       FIXTURES / "traces" / "matched.jsonl")
 
     def test_smoke_benchmark_does_not_claim_a_contextual_win(self):
         result = evaluate()
