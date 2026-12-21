@@ -8,3 +8,6 @@ PurposeGuard is a defensive, audit-only research prototype. Preserve the submitt
 - Keep telemetry inputs, policy labels and fixture coverage identical across fair baseline comparisons. No tweaking based on held-out labels. Record negative and null outcomes and compare coverage alongside precision.
 - Work in small reviewable batches. Run relevant unit and replay tests; record exact commands, seeds, versions and failures. Do not record tests as run if they were only planned.
 - Preserve existing files. Never push, publish, install globally, change workspace permissions, or contact anyone without separate authorization.
+
+## Required checkpoint gates
+Read [Quality and security gates](docs/07-quality-and-security-gates.md) before any implementation. Keep the change minimal and do not lock the checkpoint until applicable build, tests and defensive checks are recorded as passing.
