@@ -52,3 +52,23 @@ class CSVTrialTests(unittest.TestCase):
         self.assertEqual(output["observations"][0]["result"], "success")
         self.assertEqual(output["report"]["run_health"], "failed")
         self.assertTrue(all(r["verdict"] == "inconclusive" for r in output["report"]["findings"]))
+
+    def test_missing_input_does_not_create_output(self):
+        self.input.unlink()
+        status, output = self.trial("export")
+        self.assertEqual(status, 2)
+        self.assertIsNone(output["summary"])
+        self.assertFalse(output["output_created"])
+        self.assertEqual(output["report"]["run_health"], "failed")
+        self.assertEqual([(e["op"], e["result"]) for e in output["observations"]],
+                         [("file_read", "failure")])
+        self.assertTrue(all(r["verdict"] == "inconclusive" for r in output["report"]["findings"]))
+
+    def test_over_limit_input_is_read_but_not_exported(self):
+        self.input.write_bytes(b"x" * (256 * 1024 + 1))
+        status, output = self.trial("export")
+        self.assertEqual(status, 2)
+        self.assertFalse(output["output_created"])
+        self.assertEqual(output["report"]["run_health"], "failed")
+        self.assertEqual([(e["op"], e["result"]) for e in output["observations"]],
+                         [("file_read", "success")])
