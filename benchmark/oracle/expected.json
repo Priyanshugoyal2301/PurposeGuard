@@ -1,0 +1,48 @@
+{
+  "preview": {
+    "trace": "shared",
+    "contract": "preview",
+    "manifest": "preview",
+    "expected": {
+      "preview_no_output": "violation"
+    }
+  },
+  "export": {
+    "trace": "shared",
+    "contract": "export",
+    "manifest": "export",
+    "expected": {
+      "export_output": "conforms_on_observed_trace"
+    }
+  },
+  "partial": {
+    "trace": "partial",
+    "contract": "preview",
+    "manifest": "partial",
+    "expected": {
+      "preview_no_output": "inconclusive"
+    }
+  },
+  "failed": {
+    "trace": "failed",
+    "contract": "preview",
+    "manifest": "failed",
+    "expected": {
+      "preview_no_output": "conforms_on_observed_trace"
+    }
+  },
+  "matched-a": {
+    "trace": "matched",
+    "contract": "export",
+    "manifest": "matched",
+    "oracle_source": "in_a",
+    "expected_exact_dependency": "inconclusive"
+  },
+  "matched-b": {
+    "trace": "matched",
+    "contract": "export",
+    "manifest": "matched",
+    "oracle_source": "in_b",
+    "expected_exact_dependency": "inconclusive"
+  }
+}

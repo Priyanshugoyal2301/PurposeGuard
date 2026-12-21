@@ -1,0 +1,1 @@
+{"schema_version":"1.0","run_id":"r-partial","event_id":"e1","sequence":1,"elapsed_ns":100,"actor_id":"formatter","op":"file_read","resource_id":"in_a","result":"success","observer":"synthetic"}

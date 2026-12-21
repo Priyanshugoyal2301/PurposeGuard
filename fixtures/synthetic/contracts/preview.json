@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "contract_id": "formatter.preview",
+  "contract_version": "0.1.0",
+  "workflow_id": "preview",
+  "resource_roles": [
+    "fixture_input",
+    "fixture_output"
+  ],
+  "expected_event_classes": [
+    "file_read",
+    "file_write"
+  ],
+  "direct_rules": [
+    {
+      "id": "read_input",
+      "operation": "file_read",
+      "role": "fixture_input",
+      "result": "success",
+      "effect": "allow"
+    },
+    {
+      "id": "preview_no_output",
+      "operation": "file_write",
+      "role": "fixture_output",
+      "result": "success",
+      "effect": "deny"
+    }
+  ],
+  "path_rules": []
+}

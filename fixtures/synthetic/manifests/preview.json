@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "run_id": "r-shared",
+  "workflow_id": "preview",
+  "run_health": "complete",
+  "coverage_gaps": [],
+  "observed_event_classes": [
+    "file_read",
+    "file_write"
+  ],
+  "resource_roles": {
+    "in_a": "fixture_input",
+    "in_b": "fixture_input",
+    "out": "fixture_output"
+  },
+  "event_count": 2
+}

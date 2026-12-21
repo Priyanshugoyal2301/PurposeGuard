@@ -1,0 +1,2 @@
+{"schema_version":"1.0","run_id":"r-shared","event_id":"e1","sequence":1,"elapsed_ns":100,"actor_id":"formatter","op":"file_read","resource_id":"in_a","result":"success","observer":"synthetic"}
+{"schema_version":"1.0","run_id":"r-shared","event_id":"e2","sequence":2,"elapsed_ns":200,"actor_id":"formatter","op":"file_write","resource_id":"out","result":"success","observer":"synthetic"}
