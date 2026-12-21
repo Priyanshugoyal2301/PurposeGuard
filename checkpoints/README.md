@@ -5,7 +5,7 @@ Use a stable PG identifier from the table. A checkpoint is not locked until its 
 | ID | Scope | Owner | State at planning baseline | Gate |
 | --- | --- | --- | --- | --- |
 | PG-0001 | Research, architecture, agent workflows and repository baseline | Integrator | Baseline | Documents verified; initial commit; no source code |
-| PG-0002 | Contract, event and report schemas | Unassigned | Planned | Versioned schemas, examples and agreed evidence rules |
+| [PG-0002](PG-0002.md) | Contract, event and report schemas | Integrator | Locked | Schema and example tests passed |
 | PG-0003 | Synthetic fixtures and separate oracle | Unassigned | Planned | Preview/export, matched metadata, partial and failed traces |
 | PG-0004 | Deterministic offline CLI and evidence report | Unassigned | Planned | Unit/integration/golden tests via CLI |
 | PG-0005 | Equal-input baselines and minor demo | Unassigned | Planned | Fair comparison and repeatable benchmark |

@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PurposeGuard v1 evidence report",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*(?![\\s\\S])"
+    },
+    "contract_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*(?![\\s\\S])"
+    },
+    "contract_version": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?![\\s\\S])"
+    },
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*(?![\\s\\S])"
+    },
+    "run_health": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ]
+    },
+    "coverage_gaps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      },
+      "maxItems": 64,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*(?![\\s\\S])"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "conforms_on_observed_trace",
+              "violation",
+              "inconclusive"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "possible_dependency",
+              "insufficient"
+            ]
+          },
+          "event_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*(?![\\s\\S])"
+            },
+            "maxItems": 128,
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "limitation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "rule_id",
+          "verdict",
+          "scope",
+          "evidence_kind",
+          "event_ids",
+          "limitation"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "violation",
+                    "conforms_on_observed_trace"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "event_ids": {
+                  "minItems": 1
+                },
+                "evidence_kind": {
+                  "type": "string",
+                  "enum": [
+                    "observed",
+                    "possible_dependency"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "evidence_kind": {
+                  "const": "insufficient"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "verdict": {
+                  "const": "inconclusive"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "uniqueItems": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "contract_id",
+    "contract_version",
+    "workflow_id",
+    "run_health",
+    "coverage_gaps",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "run_health": {
+            "type": "string",
+            "enum": [
+              "partial",
+              "failed"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "coverage_gaps": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "run_health": {
+            "const": "complete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "coverage_gaps": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "run_health": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "verdict": {
+                  "const": "inconclusive"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

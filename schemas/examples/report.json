@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "run_id": "preview-trace-01",
+  "contract_id": "formatter.preview",
+  "contract_version": "0.1.0",
+  "workflow_id": "preview",
+  "run_health": "partial",
+  "coverage_gaps": [
+    "Fixture read observations not available."
+  ],
+  "findings": [
+    {
+      "rule_id": "preview_no_output",
+      "verdict": "violation",
+      "scope": "Observed successful local output write.",
+      "evidence_kind": "observed",
+      "event_ids": [
+        "evt-02"
+      ],
+      "limitation": "The trace does not establish which input bytes influenced the output."
+    }
+  ]
+}

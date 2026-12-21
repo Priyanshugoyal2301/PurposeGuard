@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "run_id": "preview-trace-01",
+  "event_id": "evt-02",
+  "sequence": 2,
+  "elapsed_ns": 1250,
+  "actor_id": "fixture",
+  "op": "file_write",
+  "resource_id": "local-output",
+  "result": "success",
+  "observer": "synthetic"
+}

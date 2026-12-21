@@ -3,13 +3,14 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
-- Latest completed checkpoint: [PG-0001](checkpoints/PG-0001.md) once committed and clean.
-- Next task: PG-0002, review and freeze the v1 schema and experiment interface before implementation.
-- Submitted proposal title retained. Research plans, architecture, four initial project skills, and example specifications have been drafted. There is no implementation or measured result yet.
+- Latest completed checkpoint: [PG-0002](checkpoints/PG-0002.md), versioned structural interfaces.
+- Next tasks: PG-0003 benign fixture and oracle design; PG-0004 deterministic offline replay and evidence reporting.
+- Submitted proposal title retained. Research plans, architecture, four initial project skills, and example specifications have been drafted. V1 structural schemas and tests are present; there is no evaluator, collector or measured research result yet.
 - GitHub remote: not configured. Review the remote history when the owner supplies a link; don't assume the remote is empty.
 - Open project decisions: semester deadlines, ownership, reviewer availability, acceptable Linux execution environment, and any institutional ethics or artifact requirements. Keep these as TBD, not guessed.
 
 ## Canonical context
+- [V1 schema interfaces](schemas/README.md)
 - [Proposal and presentation brief](docs/00-proposal-brief.md)
 - [Research claim and prior art](docs/01-research-gap.md)
 - [System interfaces and evidence model](docs/02-architecture.md)

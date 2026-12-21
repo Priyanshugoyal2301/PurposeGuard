@@ -1,0 +1,7 @@
+# PurposeGuard data formats v1
+
+These are structural contracts in [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12). Validate individual objects using the three `*.schema.json` files and see valid inputs in `examples/`. V1 is deliberately limited to local file-read and file-write observations. Event resource IDs are aliases, not paths or content. Report findings distinguish observed evidence, possible dependencies and insufficient evidence. A path rule can refer to possible dependency only; it is not proof of data transfer. The report example is a complete envelope; the earlier design document includes a flattened illustration.
+
+Test from the repository root with `python -B -m unittest discover -s tests -v`, using Python 3.11 and `requirements-dev.txt` in the development environment. The tests check schemas against the draft's metaschema and exercise positive and negative instances. No input fetch, package execution or network is needed for the test run.
+
+Structural validation does not establish that an event happened or support a verdict. Later semantic validation must reject duplicate JSON object keys, limit bytes before parsing, verify run and workflow alignment, ensure unique identifiers, detect conflicting rules, resolve roles and evidence references, check temporal order, and account for missing capture. Do not pass scorer-only data to the evaluator. No CLI, collector or evaluator is implemented by this checkpoint.

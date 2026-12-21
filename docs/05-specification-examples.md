@@ -1,6 +1,6 @@
-# Illustrative schema and fixture specifications (not implementation)
+# Schema and fixture illustrations
 
-This document specifies examples for initial tests. IDs are illustrative and schemas have not been implemented.
+This document illustrates planned fixture behavior. The versioned structural schemas and complete example documents are in [schemas](../schemas/README.md); runtime evaluation remains unimplemented.
 
 ## Contract example
 ```json
