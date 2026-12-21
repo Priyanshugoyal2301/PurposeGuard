@@ -1,0 +1,14 @@
+# Local artifacts and secrets
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+*.py[cod]
+.coverage
+dist/
+build/
+results/local/
+traces/private/
