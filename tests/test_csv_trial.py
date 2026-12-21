@@ -5,6 +5,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from purposeguard.csv_trial import run_trial
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,3 +75,19 @@ class CSVTrialTests(unittest.TestCase):
         self.assertEqual(output["report"]["run_health"], "failed")
         self.assertEqual([(e["op"], e["result"]) for e in output["observations"]],
                          [("file_read", "success")])
+
+    def test_output_readback_failure_is_inconclusive_without_path(self):
+        with patch.object(Path, "read_text", side_effect=OSError("test-private-path")):
+            output = run_trial(self.input, "export")
+        self.assertEqual(output["report"]["run_health"], "failed")
+        self.assertFalse(output["output_verified"])
+        self.assertNotIn("test-private-path", json.dumps(output))
+        self.assertTrue(all(row["verdict"] == "inconclusive" for row in output["report"]["findings"]))
+
+    def test_matrix_input_failure_does_not_echo_path(self):
+        folder = self.input.parent / "test-private-path"
+        proc = subprocess.run([sys.executable, "-B", "-m", "purposeguard.csv_matrix",
+                               "--data-dir", str(folder)], cwd=ROOT, capture_output=True, timeout=20)
+        self.assertEqual(proc.returncode, 2)
+        self.assertNotIn(b"test-private-path", proc.stderr)
+        self.assertNotIn(b"Traceback", proc.stderr)

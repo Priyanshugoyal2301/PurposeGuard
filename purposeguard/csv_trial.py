@@ -70,12 +70,17 @@ def run_trial(source, workflow):
                 gaps = ["The wrapper could not finish writing the summary."]
             else:
                 observe("file_write", "csv-output", "success")
-        output_verified = (workflow == "export" and not gaps
-                           and json.loads(output.read_text(encoding="utf-8")) == summary)
+        output_verified = False
+        if workflow == "export" and not gaps:
+            try:
+                output_verified = json.loads(output.read_text(encoding="utf-8")) == summary
+            except (OSError, ValueError):
+                gaps = ["The wrapper could not verify its written output."]
+            else:
+                if not output_verified:
+                    gaps = ["The written summary did not match the computed summary."]
         if workflow == "preview" and output.exists():
-            raise RuntimeError("preview unexpectedly created its output")
-        if workflow == "export" and not gaps and not output_verified:
-            raise RuntimeError("export output did not match computed summary")
+            gaps = ["Preview unexpectedly created an output."]
         manifest = dict(schema_version="1.0", run_id=run_id, workflow_id=workflow,
                         run_health="failed" if gaps else "complete", coverage_gaps=gaps,
                         observed_event_classes=["file_read", "file_write"], event_count=len(events),

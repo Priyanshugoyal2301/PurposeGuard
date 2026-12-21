@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import sys
 import tempfile
 
 from purposeguard.csv_trial import LIMIT, run_trial
@@ -49,8 +50,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--data-dir", required=True, type=Path)
     args = parser.parse_args()
-    print(json.dumps(run_matrix(args.data_dir), indent=2, sort_keys=True))
+    try:
+        result = run_matrix(args.data_dir)
+    except (OSError, ValueError, RuntimeError):
+        print("purposeguard: CSV matrix input or verification failed", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -44,7 +44,9 @@ def main():
     args = parser.parse_args()
     try:
         result = check_split(_document(args.manifest, "split manifest"))
-    except (InputError, OSError, ValueError) as exc:
+    except OSError:
+        parser.error("could not read the split manifest")
+    except (InputError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, sort_keys=True))
 
