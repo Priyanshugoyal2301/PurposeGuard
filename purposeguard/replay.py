@@ -11,6 +11,8 @@ import sys
 from jsonschema import Draft202012Validator
 from referencing import Registry
 
+from purposeguard.provenance import candidate_path
+
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 OPS = {"file_read", "file_write"}
 MAX_EVENTS = 10_000
@@ -133,6 +135,7 @@ def _contract_semantics(contract):
 
 def _observations(path, manifest, validator):
     groups = defaultdict(list)
+    ordered = []
     seen = set()
     sequence = elapsed = -1
     count = total = 0
@@ -152,11 +155,12 @@ def _observations(path, manifest, validator):
                     or event["op"] not in manifest["observed_event_classes"]):
                 raise InputError(f"{label}: trace reference, ordering, or coverage mismatch")
             seen.add(eid)
+            ordered.append(event)
             sequence, elapsed = seq, ns
             groups[(event["op"], role)].append((event["result"], eid))
     if count != manifest["event_count"]:
         raise InputError("trace: manifest event count mismatch")
-    return groups
+    return groups, ordered
 
 
 def _finding(rule_id, verdict, ids, scope, limitation):
@@ -173,7 +177,7 @@ def replay(contract_path, manifest_path, trace_path):
     _contract_semantics(contract)
     manifest = _document(manifest_path, "manifest")
     _manifest(manifest, contract)
-    events = _observations(trace_path, manifest, _validator("event"))
+    events, ordered = _observations(trace_path, manifest, _validator("event"))
     health = manifest["run_health"]
     findings = []
     for rule in contract["direct_rules"]:
@@ -193,8 +197,18 @@ def replay(contract_path, manifest_path, trace_path):
             why = "Run coverage or supporting observations are insufficient for this rule."
         findings.append(_finding(rule["id"], verdict, ids, scope, why))
     for rule in contract["path_rules"]:
-        findings.append(_finding(rule["id"], "inconclusive", [], "Path rule.",
-                                 "This replay version does not evaluate paths or content dependency."))
+        ids = candidate_path(ordered, manifest["resource_roles"], rule["source_role"],
+                             rule["destination_role"]) if health != "failed" else None
+        if ids and (rule["effect"] == "deny" or health == "complete"):
+            verdict = "violation" if rule["effect"] == "deny" else "conforms_on_observed_trace"
+            findings.append(dict(
+                rule_id=rule["id"], verdict=verdict, scope="Declared possible dependency.",
+                evidence_kind="possible_dependency", event_ids=list(ids),
+                limitation="Same-actor ordered observations do not establish actual content transfer.",
+            ))
+        else:
+            findings.append(_finding(rule["id"], "inconclusive", [], "Path rule.",
+                                     "Insufficient observations for this possible dependency rule."))
     gaps = []
     if health != "complete":
         gaps.append("Manifest declares incomplete observation coverage.")

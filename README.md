@@ -22,4 +22,6 @@ python -B -m purposeguard.replay --contract fixtures/synthetic/contracts/preview
 
 Exit 0 means the report was produced, not that the dependency passed. Exit 2 means invalid inputs; exit 1 means a file operation failed. Use `--out` to create a new report file without replacing an existing one.
 
-**Status:** The prototype replays synthetic observations and evaluates direct rules locally. It does not execute packages, collect events, verify actual data flow, or deploy a service. Path rules remain inconclusive. This is not a production security decision tool.
+**Status:** The prototype replays synthetic observations and evaluates direct rules locally. It also flags possible same-actor read/write dependencies under explicit path rules. It does not execute packages, collect events, verify actual data flow, or deploy a service. This is not a production security decision tool.
+
+Run the synthetic smoke benchmark with `python -B -m purposeguard.benchmark`. This is not a held-out research evaluation.

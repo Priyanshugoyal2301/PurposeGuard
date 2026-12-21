@@ -44,14 +44,14 @@ class ReplayTests(unittest.TestCase):
                 result = findings(replay(*paths(case["contract"], case["manifest"], case["trace"])))
                 self.assertEqual({k: result[k]["verdict"] for k in case["expected"]}, case["expected"])
 
-    def test_path_rule_stays_inconclusive(self):
+    def test_path_witness_is_possible_dependency_only(self):
         c, m, t = paths("export", "matched", "matched")
         changed = self.modified(c, lambda v: v["path_rules"].append(
             dict(id="path", source_role="fixture_input", destination_role="fixture_output",
                  effect="deny", required_evidence="possible_dependency")))
         row = findings(replay(changed, m, t))["path"]
         self.assertEqual((row["verdict"], row["evidence_kind"], row["event_ids"]),
-                         ("inconclusive", "insufficient", []))
+                         ("violation", "possible_dependency", ["e1", "e3"]))
 
     def test_partial_keeps_violation_and_does_not_echo_manifest_text(self):
         c, m, t = paths()

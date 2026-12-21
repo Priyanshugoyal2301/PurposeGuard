@@ -8,7 +8,7 @@ Use a stable PG identifier from the table. A checkpoint is not locked until its 
 | [PG-0002](PG-0002.md) | Contract, event and report schemas | Integrator | Locked | Schema and example tests passed |
 | [PG-0003](PG-0003.md) | Synthetic fixtures and separate oracle | Integrator | Locked | Preview/export, matched metadata, partial and failed traces |
 | [PG-0004](PG-0004.md) | Deterministic offline CLI and evidence report | Integrator | Locked | Unit/integration/golden tests via CLI |
-| PG-0005 | Equal-input baselines and minor demo | Unassigned | Planned | Fair comparison and repeatable benchmark |
+| [PG-0005](PG-0005.md) | Provenance and benchmark smoke check | Integrator | Locked | Repeatable direct comparison and separate path tests |
 | PG-0006 | Controlled benign Linux collector | Unassigned | Planned | Isolation, normalized output, incomplete-coverage tests |
 | PG-0007 | Holdout experiment and major demo | Unassigned | Planned | Split frozen, metrics reproducible, negative findings retained |
 | PG-0008 | Manuscript and reproducibility artifact | Unassigned | Planned | Claims mapped to evidence and release scope approved |
