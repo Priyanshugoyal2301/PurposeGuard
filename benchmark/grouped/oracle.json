@@ -1,0 +1,8 @@
+{
+  "manifest.draft": ["violation", "violation"],
+  "manifest.release": ["conforms_on_observed_trace", "conforms_on_observed_trace"],
+  "manifest.degraded": ["inconclusive", "inconclusive"],
+  "report.audit": ["violation", "violation"],
+  "report.publish": ["conforms_on_observed_trace", "conforms_on_observed_trace"],
+  "report.empty": ["inconclusive", "inconclusive"]
+}

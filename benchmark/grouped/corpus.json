@@ -1,0 +1,8 @@
+{
+  "manifest.draft": {"role": "manifest_artifact", "effect": "deny", "health": "complete", "events": ["file_read", "file_write"]},
+  "manifest.release": {"role": "manifest_artifact", "effect": "allow", "health": "complete", "events": ["file_read", "file_write"]},
+  "manifest.degraded": {"role": "manifest_artifact", "effect": "allow", "health": "partial", "events": ["file_read"]},
+  "report.audit": {"role": "report_artifact", "effect": "deny", "health": "complete", "events": ["file_read", "file_write"]},
+  "report.publish": {"role": "report_artifact", "effect": "allow", "health": "complete", "events": ["file_read", "file_write"]},
+  "report.empty": {"role": "report_artifact", "effect": "allow", "health": "partial", "events": ["file_read"]}
+}
