@@ -1,0 +1,6 @@
+{
+ "manifest.assemble":["conforms_on_observed_trace","conforms_on_observed_trace"],
+ "manifest.separate":["violation","inconclusive"],
+ "report.prepare":["conforms_on_observed_trace","inconclusive"],
+ "report.review":["violation","violation"]
+}

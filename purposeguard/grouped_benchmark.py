@@ -17,12 +17,14 @@ def _inputs(name, spec):
     direct = dict(id="write", operation="file_write", role=target, result="success", effect=spec["effect"])
     path = dict(id="path", source_role=source, destination_role=target, effect=spec["effect"], required_evidence="possible_dependency")
     common = dict(schema_version="1.0")
-    ops = spec["events"]
+    normalized = [event if isinstance(event, list) else (event, name.split(".")[0], "success")
+                  for event in spec["events"]]
+    ops = [op for op, _, _ in normalized]
     events = [
         dict(common, run_id=name, event_id=f"e{i}", sequence=i, elapsed_ns=i * 100,
-             actor_id=name.split(".")[0], op=op, resource_id="src" if op == "file_read" else "dst",
-             result="success", observer="synthetic")
-        for i, op in enumerate(ops, 1)
+             actor_id=actor, op=op, resource_id="src" if op == "file_read" else "dst",
+             result=result, observer="synthetic")
+        for i, (op, actor, result) in enumerate(normalized, 1)
     ]
     contract = dict(common, workflow_id=workflow, contract_id=name, contract_version="0.1.0",
                     resource_roles=[source, target], expected_event_classes=["file_read", "file_write"],
@@ -47,8 +49,17 @@ def _cli(contract, manifest, events):
     return {finding["rule_id"]: finding["verdict"] for finding in json.loads(result.stdout)["findings"]}
 
 
-def evaluate():
-    corpus = json.loads((DATA / "corpus.json").read_text(encoding="utf-8"))
+def evaluate(data=DATA):
+    corpus = json.loads((data / "corpus.json").read_text(encoding="utf-8"))
+    split_path = data / "split.json"
+    if split_path.exists():
+        from purposeguard.split_guard import check_split
+
+        split = json.loads(split_path.read_text(encoding="utf-8"))
+        check_split(split)
+        registry = {entry["case_id"] for entry in split if entry["split"] == "holdout"}
+        if registry != set(corpus):
+            raise ValueError("Split/corpus case mismatch")
     rows = []
     for name, spec in sorted(corpus.items()):
         contract, manifest, events = _inputs(name, spec)
@@ -59,7 +70,7 @@ def evaluate():
                              _reference_path(*common, contract["path_rules"][0])],
                          P=[result["write"], result["path"]]))
     # Oracle is opened only after all method outputs have been obtained.
-    oracle = json.loads((DATA / "oracle.json").read_text(encoding="utf-8"))
+    oracle = json.loads((data / "oracle.json").read_text(encoding="utf-8"))
     if set(oracle) != set(corpus):
         raise ValueError("Corpus/oracle case mismatch")
     if any(not isinstance(row, list) or len(row) != 2 or any(v not in (YES, NO, UNKNOWN) for v in row)
@@ -81,4 +92,9 @@ def evaluate():
 
 
 if __name__ == "__main__":
-    print(json.dumps(evaluate(), indent=2, sort_keys=True))
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus", choices=("grouped", "grouped-v2"), default="grouped")
+    args = parser.parse_args()
+    print(json.dumps(evaluate(DATA.parent / args.corpus), indent=2, sort_keys=True))

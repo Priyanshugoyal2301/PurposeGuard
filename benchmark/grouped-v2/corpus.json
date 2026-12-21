@@ -1,0 +1,6 @@
+{
+ "manifest.assemble":{"role":"manifest_artifact","effect":"allow","health":"complete","events":[["file_read","indexer","success"],["file_read","indexer","success"],["file_write","indexer","success"]]},
+ "manifest.separate":{"role":"manifest_artifact","effect":"deny","health":"complete","events":[["file_read","indexer","success"],["file_read","indexer","success"],["file_write","writer","success"]]},
+ "report.prepare":{"role":"report_artifact","effect":"allow","health":"complete","events":[["file_write","reporter","success"],["file_read","reporter","success"]]},
+ "report.review":{"role":"report_artifact","effect":"deny","health":"complete","events":[["file_write","reporter","success"],["file_read","reporter","success"],["file_write","reporter","success"]]}
+}
