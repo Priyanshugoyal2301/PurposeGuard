@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PurposeGuard guided review</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#182539;font:1rem/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:70rem;padding:clamp(1rem,4vw,3rem);overflow-wrap:anywhere}
+header,section,nav,footer{margin-bottom:1.25rem}
+h1,h2,h3{line-height:1.2}
+h1{font-size:clamp(2rem,6vw,3.5rem);margin:.4rem 0}
+article,.coverage{background:#fff;border:1px solid #adbfd2;border-radius:.65rem;padding:1rem;margin:1rem 0}
+article h3{margin:0}
+.eyebrow{font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#284d71}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.6rem}
+dt{font-weight:700}dd{margin:0}
+a{color:#164d7f}a:focus-visible{outline:3px solid #164d7f;outline-offset:3px}
+ul{padding-inline-start:1.3rem}
+</style></head><body><main id="start">
+<header><p class="eyebrow">PurposeGuard / Controlled image demo</p><h1>Guided purpose review</h1></header><section class="coverage" aria-labelledby="guided-review" tabindex="0"><h2 id="guided-review">Blocked by the demo gate</h2><p>Task: <strong>export</strong>. Inspect the input and create a designated output artifact.</p><p>Fixture not executed. No replay report was generated.</p><p>export write is not allowed</p><p>One fixed, benign local image. This demo gate is not enforcement or sandboxing. The trace records reviewed application boundaries only, not complete program behavior.</p><h3>Declared review checklist</h3><ul><li><code>file_read</code> on <code>fixture_input</code>: <strong>allow</strong> (suggestion: allow)</li><li><code>file_write</code> on <code>fixture_output</code>: <strong>deny</strong> (suggestion: allow)</li></ul><p>Suggestions do not authorize operations. Review is self-declared, not authenticated.</p></section></main></body></html>

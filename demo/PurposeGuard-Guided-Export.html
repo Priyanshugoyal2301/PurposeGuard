@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PurposeGuard evidence report</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#182539;font:1rem/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:70rem;padding:clamp(1rem,4vw,3rem);overflow-wrap:anywhere}
+header,section,nav,footer{margin-bottom:1.25rem}
+h1,h2,h3{line-height:1.2}
+h1{font-size:clamp(2rem,6vw,3.5rem);margin:.4rem 0}
+article,.coverage{background:#fff;border:1px solid #adbfd2;border-radius:.65rem;padding:1rem;margin:1rem 0}
+article h3{margin:0}
+.eyebrow{font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#284d71}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.6rem}
+dt{font-weight:700}dd{margin:0}
+a{color:#164d7f}a:focus-visible{outline:3px solid #164d7f;outline-offset:3px}
+ul{padding-inline-start:1.3rem}
+</style></head><body><main id="start">
+<header><p class="eyebrow">PurposeGuard / Single-run report</p><h1>Evidence report</h1><p>This report evaluates a declared workflow against a supplied trace. It does not establish that a component is safe or malicious.</p></header><section class="coverage" aria-labelledby="guided-review" tabindex="0"><h2 id="guided-review">Reviewed fixture completed</h2><p>Task: <strong>export</strong>. Inspect the input and create a designated output artifact.</p><p>Fixture execution attempted.</p><p>An artifact was created and checked in private temporary storage; it was not retained.</p><p>One fixed, benign local image. This demo gate is not enforcement or sandboxing. The trace records reviewed application boundaries only, not complete program behavior.</p><h3>Declared review checklist</h3><ul><li><code>file_read</code> on <code>fixture_input</code>: <strong>allow</strong> (suggestion: allow)</li><li><code>file_write</code> on <code>fixture_output</code>: <strong>allow</strong> (suggestion: allow)</li></ul><p>Suggestions do not authorize operations. Review is self-declared, not authenticated.</p></section><dl><div><dt>Run</dt><dd><code>image-export</code></dd></div><div><dt>Workflow</dt><dd><code>export</code></dd></div><div><dt>Contract</dt><dd><code>intake.export</code></dd></div><div><dt>Contract version</dt><dd><code>0.1.0</code></dd></div></dl><section class="coverage" aria-labelledby="coverage"><h2 id="coverage">Run coverage</h2><p><strong>Complete.</strong> Completeness is limited to the declared capture scope.</p><p>No coverage gaps were recorded.</p></section><nav aria-labelledby="results"><h2 id="results">Rule results</h2><ul><li><a href="#result-0">Contract violations: 0</a></li><li><a href="#result-1">Inconclusive: 0</a></li><li><a href="#result-2">Conforms on this trace: 2</a></li></ul></nav><section aria-labelledby="result-0"><h2 id="result-0">Contract violations (0)</h2><p>No findings in this category.</p></section><section aria-labelledby="result-1"><h2 id="result-1">Inconclusive (0)</h2><p>No findings in this category.</p></section><section aria-labelledby="result-2"><h2 id="result-2">Conforms on this trace (2)</h2><article><h3>Rule <code>read_input</code></h3><p><strong>Scope:</strong> Direct rule for file_read on role fixture_input.</p><p><strong>Observed evidence.</strong> The IDs identify events recorded in this trace.</p><p><strong>Limitation:</strong> This finding is limited to the named rule and supplied observations.</p><p>Referenced event IDs:</p><ul><li><code>e1</code></li></ul></article><article><h3>Rule <code>write_output</code></h3><p><strong>Scope:</strong> Direct rule for file_write on role fixture_output.</p><p><strong>Observed evidence.</strong> The IDs identify events recorded in this trace.</p><p><strong>Limitation:</strong> This finding is limited to the named rule and supplied observations.</p><p>Referenced event IDs:</p><ul><li><code>e2</code></li></ul></article></section><footer><a href="#start">Back to report summary</a></footer></main></body></html>

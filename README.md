@@ -50,3 +50,5 @@ python -B -m purposeguard.verify_release
 ```
 
 The [guided demo](checkpoints/PG-DEMO-0001.md) uses only the pinned benign fixture. Denied required operations or incomplete review are not executed by this demo, which does not enforce another program. The full offline verification gate is a regression result, not release approval.
+
+Open the generated [guided preview](demo/PurposeGuard-Guided-Preview.html), [guided export](demo/PurposeGuard-Guided-Export.html), or [blocked review](demo/PurposeGuard-Guided-Blocked.html). They illustrate actual scoped evidence versus a checklist that has no execution. See [guided report checkpoint](checkpoints/PG-UI-0003.md). To generate a new local HTML review, run `python -B -m purposeguard.review_report --task preview --read allow --write deny --reviewed --out new-review.html`.
