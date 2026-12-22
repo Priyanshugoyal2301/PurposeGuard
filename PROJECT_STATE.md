@@ -5,7 +5,7 @@ Read this file first after any pause or handoff. Update it before closing a chec
 ## Current snapshot
 - Completed: [offline replay](checkpoints/PG-0004.md), [provenance smoke comparison](checkpoints/PG-0005.md), and [HTML export](checkpoints/PG-UI-0001.md).
 - [Application-level pilots](checkpoints/PG-REAL-0003.md) use reviewed CSV and document workloads, not third-party collection. The CSV trials exercise public data; the document trial exercises original samples. A [pinned USGS factual GeoJSON projection](checkpoints/PG-REAL-0004.md) also runs locally with an equal-input policy comparison.
-- [Grouped benchmark comparisons](checkpoints/PG-EVAL-0002.md) distinguish authorization from possible dependency and do not infer exact byte flow. Small synthetic results do not establish a general advantage.
+- [Grouped benchmark comparisons](checkpoints/PG-EVAL-0002.md) distinguish authorization from possible dependency and do not infer exact byte flow. Small synthetic results do not establish a general advantage. [Controlled archive and image metadata trials](checkpoints/PG-REAL-0005.md) also passed equal-input comparison; their shared read/write shapes do not establish generalization.
 - GitHub main is the published baseline; unpublished checkpoints must be imported and tested before any separate publication decision.
 - Open project decisions: semester deadlines, ownership, reviewer availability, acceptable Linux execution environment, and any institutional ethics or artifact requirements. Keep these as TBD, not guessed.
 

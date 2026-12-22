@@ -1,0 +1,9 @@
+# PG-REAL-0005: controlled metadata-format workloads
+
+Frozen inputs and expected outcomes: [metadata-v1 protocol](../benchmark/metadata-v1/PROTOCOL.md), initial freeze 9f9bc88. Both original binary fixtures are preserved byte-for-byte across checkouts. The archive inventory reports the declared ZIP central-directory names and sizes without opening, decompressing or extracting members. The PGM catalog verifies pinned bytes and interprets the bounded header, not pixel contents.
+
+Run `python -B -m purposeguard.metadata_benchmark` from the repository root. Four actual executions (preview and export for each family) and two policy-only replays were verified. Each preview performs one observed read and produces no output; each export observes one read followed by one write and independently verifies the temporary artifact. The reference and PurposeGuard both matched all 12 expected endpoint verdicts: preview inconclusive/inconclusive, export conforms/conforms, and the same export under counterfactual deny violation/violation. QA verified identical comparator inputs and the same actual export object reused per family; repeat outputs were identical.
+
+Windows Python 3.11.9: 55 tests passed at integrated b3856c1. Separate author and reviewer worktrees validated exact fixtures and code; the independent reviewer and QA confirmed no archive member access APIs or pixel decoding. The two new parsers do not imply two new independent detection mechanisms: the normalized read/optional-write shapes repeat earlier pilots. This is a functional, controlled development demonstration, not evidence of generalized detection or exact byte transfer. No deployment/publication.
+
+Next: controlled child-only audit attempt sidecar, clearly distinguished from explicit application outcomes. A hook observing an open event cannot by itself assert that open succeeded or that bytes were transferred.
