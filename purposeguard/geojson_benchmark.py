@@ -11,13 +11,13 @@ DATA = ROOT / "benchmark" / "usgs-geojson"
 PIN = "663006554aa422dbe66ec548b37dc0716f87e721b2950366bba333b6f1898b8e"
 
 
-def _compare(case, trial, effect):
+def _compare(case, trial, effect, *, namespace="geojson"):
     manifest, events = trial["manifest"], trial["observations"]
     write = dict(id="output", operation="file_write", role="fixture_output",
                  result="success", effect=effect)
     path = dict(id="path", source_role="fixture_input", destination_role="fixture_output",
                 effect=effect, required_evidence="possible_dependency")
-    contract = dict(schema_version="1.0", contract_id=f"geojson.{case}", contract_version="0.1.0",
+    contract = dict(schema_version="1.0", contract_id=f"{namespace}.{case}", contract_version="0.1.0",
                     workflow_id=manifest["workflow_id"], resource_roles=["fixture_input", "fixture_output"],
                     expected_event_classes=["file_read", "file_write"],
                     direct_rules=[write], path_rules=[path])
