@@ -18,3 +18,5 @@ Application-level validation: [Iris](PG-REAL-0001.md), [Wine and Abalone](PG-REA
 PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in parallel with separate file ownership. PG-0005 integrates both; PG-0006 must not change offline benchmark inputs without a versioned decision. PG-0007 depends on a frozen protocol and stable inputs.
 
 [Dedicated local VM host preparation](PG-VM-0001.md): installed hypervisor and powered-off settings verified; guest installation and actual isolation qualification remain open. This does not close PG-0006.
+
+[Verified offline Debian base installation](PG-VM-0002.md): guest login, loopback-only baseline, clean disk boot and powered-off snapshot verified. PG-0006 still open.
