@@ -29,3 +29,14 @@ Run the synthetic smoke benchmark with `python -B -m purposeguard.benchmark`. Th
 Add `--format html --out report.html` to the replay command for a standalone browser report. The output is local and contains no scripts or external assets. Open the generated file in a browser; its coverage and findings describe only the supplied trace.
 
 Run the pinned public-data projection experiment with `python -B -m purposeguard.geojson_benchmark`. See the [experiment checkpoint](checkpoints/PG-REAL-0004.md) for actual workload commands, source provenance and limitations. The contextual reference and PurposeGuard tie on this demonstration; it is not independent real-system validation.
+
+## Demonstration and thesis evidence
+
+- Open [the generated offline comparison dashboard](demo/PurposeGuard-Comparison-Dashboard.html) in a browser. It shows an actual benign image preview, an allowed export, and a policy-only replay of the same export under deny. It does not certify software safety. To regenerate to a new file, use `python -B -m purposeguard.compare_dashboard --out comparison.html`.
+- [Explicit purpose intake](checkpoints/PG-PURPOSE-0001.md): choose the reviewed task and direct read/write effects; unknown or unreviewed choices do not compile a contract.
+- [Version-aware assessment identity](checkpoints/PG-ID-0001.md): changed bytes or unknown dependency identity require reassessment; matching declared scope is not authentication or a safety verdict.
+- [Controlled observer](checkpoints/PG-OBS-0001.md) and [Linux check](checkpoints/PG-OBS-0001-LINUX.md): diagnostic open attempts remain separate from completed wrapper observations.
+- [Simulated isolation readiness](checkpoints/PG-ISO-0001.md): offline record consistency check only; always denies launch authorization.
+- [Thesis outline](docs/09-thesis-outline.md) and [assessment lifecycle](docs/10-assessment-lifecycle.md): design and research context, including the unimplemented dedicated-guest, network and Android extensions.
+
+Do not install or run arbitrary third-party software in this prototype. Real isolation and an independently verified broader workload evaluation remain separate gates.
