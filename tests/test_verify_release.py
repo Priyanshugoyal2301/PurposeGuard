@@ -13,6 +13,9 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertIn("identity_unknown", names)
         self.assertIn("offline_dashboard", names)
         self.assertIn("witness_score_only", names)
+        self.assertIn("guided_preview", names)
+        self.assertIn("guided_export", names)
+        self.assertIn("guided_blocked", names)
 
     @patch("purposeguard.verify_release._checks")
     @patch("purposeguard.verify_release._invoke")

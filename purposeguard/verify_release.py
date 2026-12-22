@@ -103,6 +103,18 @@ def _dashboard(text):
                                                 "Policy-only replay: deny policy")))
 
 
+def _guided(result, writes):
+    report = result["report"]
+    expected = {"read_input": "conforms_on_observed_trace",
+                "write_output": "conforms_on_observed_trace" if writes else "inconclusive"}
+    return (result["status"] == "completed" and result["execution_attempted"] is True
+            and result["fixture_check_passed"] is True and result["output_created_in_private_temp"] is writes
+            and report["run_health"] == "complete"
+            and [(event["op"], event["result"]) for event in result["observations"]]
+            == [("file_read", "success")] + ([("file_write", "success")] if writes else [])
+            and {finding["rule_id"]: finding["verdict"] for finding in report["findings"]} == expected)
+
+
 def _checks(smoke_only):
     if not smoke_only:
         yield "unit_suite", ("unittest", "discover", "-s", "tests", "-q"), 0, lambda text: (bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text))
@@ -133,6 +145,16 @@ def _checks(smoke_only):
     for mode in ("read-write", "missing", "open-only"):
         yield "observer_" + mode, ("purposeguard.attempt_trial", mode), 0, lambda text, m=mode: _observer(json.loads(text), m)
     yield "offline_dashboard", ("purposeguard.compare_dashboard",), 0, _dashboard
+    yield "guided_preview", ("purposeguard.review_demo", "--task", "preview", "--read", "allow",
+                              "--write", "deny", "--reviewed"), 0, lambda text: _guided(json.loads(text), False)
+    yield "guided_export", ("purposeguard.review_demo", "--task", "export", "--read", "allow",
+                             "--write", "allow", "--reviewed"), 0, lambda text: _guided(json.loads(text), True)
+    yield "guided_blocked", ("purposeguard.review_demo", "--task", "export", "--read", "allow",
+                              "--write", "deny", "--reviewed"), 0, lambda text: (
+                                  (result := json.loads(text))["status"] == "blocked_by_demo_gate"
+                                  and result["execution_attempted"] is False and result["report"] is None
+                                  and result["observations"] == [])
+
 
 
 def verify(smoke_only=False):
