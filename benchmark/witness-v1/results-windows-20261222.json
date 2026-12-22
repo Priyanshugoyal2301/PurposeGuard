@@ -1,0 +1,575 @@
+{
+  "cases": [
+    {
+      "actual_replay": {
+        "event_ids": [
+          "e1",
+          "e2"
+        ],
+        "evidence_kind": "possible_dependency",
+        "limitation": "Same-actor ordered observations do not establish actual content transfer.",
+        "rule_id": "path",
+        "scope": "Declared possible dependency.",
+        "verdict": "conforms_on_observed_trace"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [
+        [
+          "e1",
+          "e2"
+        ]
+      ],
+      "case": "same-allow",
+      "effect": "allow",
+      "event_count": 2,
+      "expected_verdict": "conforms_on_observed_trace",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [
+              "e1",
+              "e2"
+            ],
+            "evidence_kind": "possible_dependency",
+            "limitation": "Ordered observations do not establish actual content transfer.",
+            "verdict": "conforms_on_observed_trace"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        },
+        "P": {
+          "finding": {
+            "event_ids": [
+              "e1",
+              "e2"
+            ],
+            "evidence_kind": "possible_dependency",
+            "limitation": "Ordered observations do not establish actual content transfer.",
+            "verdict": "conforms_on_observed_trace"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 289.0,
+        "p_median_ns_per_call": 372.0,
+        "p_minus_b2_paired_median_ns_per_call": 82.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [
+          "e2",
+          "e3"
+        ],
+        "evidence_kind": "possible_dependency",
+        "limitation": "Same-actor ordered observations do not establish actual content transfer.",
+        "rule_id": "path",
+        "scope": "Declared possible dependency.",
+        "verdict": "violation"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [
+        [
+          "e1",
+          "e4"
+        ],
+        [
+          "e2",
+          "e3"
+        ]
+      ],
+      "case": "multiple-deny",
+      "effect": "deny",
+      "event_count": 4,
+      "expected_verdict": "violation",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [
+              "e1",
+              "e4"
+            ],
+            "evidence_kind": "possible_dependency",
+            "limitation": "Ordered observations do not establish actual content transfer.",
+            "verdict": "violation"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e4"
+          ]
+        },
+        "P": {
+          "finding": {
+            "event_ids": [
+              "e2",
+              "e3"
+            ],
+            "evidence_kind": "possible_dependency",
+            "limitation": "Ordered observations do not establish actual content transfer.",
+            "verdict": "violation"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e2",
+            "e3"
+          ]
+        }
+      },
+      "raw_pair_tie": false,
+      "timing": {
+        "b2_median_ns_per_call": 418.0,
+        "p_median_ns_per_call": 489.0,
+        "p_minus_b2_paired_median_ns_per_call": 70.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [],
+      "case": "split-actor",
+      "effect": "deny",
+      "event_count": 2,
+      "expected_verdict": "inconclusive",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 223.0,
+        "p_median_ns_per_call": 303.0,
+        "p_minus_b2_paired_median_ns_per_call": 79.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [],
+      "case": "reversed",
+      "effect": "allow",
+      "event_count": 2,
+      "expected_verdict": "inconclusive",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 202.0,
+        "p_median_ns_per_call": 305.0,
+        "p_minus_b2_paired_median_ns_per_call": 103.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [],
+      "case": "failed-read",
+      "effect": "deny",
+      "event_count": 2,
+      "expected_verdict": "inconclusive",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 99.0,
+        "p_median_ns_per_call": 202.0,
+        "p_minus_b2_paired_median_ns_per_call": 102.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [],
+      "case": "wrong-role",
+      "effect": "deny",
+      "event_count": 2,
+      "expected_verdict": "inconclusive",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 132.0,
+        "p_median_ns_per_call": 272.0,
+        "p_minus_b2_paired_median_ns_per_call": 141.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [
+          "e1",
+          "e2"
+        ],
+        "evidence_kind": "possible_dependency",
+        "limitation": "Same-actor ordered observations do not establish actual content transfer.",
+        "rule_id": "path",
+        "scope": "Declared possible dependency.",
+        "verdict": "violation"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [
+        [
+          "e1",
+          "e2"
+        ]
+      ],
+      "case": "partial-deny",
+      "effect": "deny",
+      "event_count": 2,
+      "expected_verdict": "violation",
+      "health": "partial",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [
+              "e1",
+              "e2"
+            ],
+            "evidence_kind": "possible_dependency",
+            "limitation": "Ordered observations do not establish actual content transfer.",
+            "verdict": "violation"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        },
+        "P": {
+          "finding": {
+            "event_ids": [
+              "e1",
+              "e2"
+            ],
+            "evidence_kind": "possible_dependency",
+            "limitation": "Ordered observations do not establish actual content transfer.",
+            "verdict": "violation"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 302.0,
+        "p_median_ns_per_call": 355.0,
+        "p_minus_b2_paired_median_ns_per_call": 52.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [
+        [
+          "e1",
+          "e2"
+        ]
+      ],
+      "case": "partial-allow",
+      "effect": "allow",
+      "event_count": 2,
+      "expected_verdict": "inconclusive",
+      "health": "partial",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 305.0,
+        "p_median_ns_per_call": 360.0,
+        "p_minus_b2_paired_median_ns_per_call": 54.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [
+        [
+          "e1",
+          "e2"
+        ]
+      ],
+      "case": "failed-health",
+      "effect": "deny",
+      "event_count": 2,
+      "expected_verdict": "inconclusive",
+      "health": "failed",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": [
+            "e1",
+            "e2"
+          ]
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 299.0,
+        "p_median_ns_per_call": 368.0,
+        "p_minus_b2_paired_median_ns_per_call": 71.0
+      }
+    },
+    {
+      "actual_replay": {
+        "event_ids": [],
+        "evidence_kind": "insufficient",
+        "limitation": "Insufficient observations for this possible dependency rule.",
+        "rule_id": "path",
+        "scope": "Path rule.",
+        "verdict": "inconclusive"
+      },
+      "actual_replay_matches_oracle": true,
+      "allowed_kernel_pairs": [],
+      "case": "stress-no-pair",
+      "effect": "deny",
+      "event_count": 64,
+      "expected_verdict": "inconclusive",
+      "health": "complete",
+      "methods": {
+        "B2": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        },
+        "P": {
+          "finding": {
+            "event_ids": [],
+            "evidence_kind": "insufficient",
+            "limitation": "Insufficient evidence for this possible dependency rule.",
+            "verdict": "inconclusive"
+          },
+          "finding_matches_oracle": true,
+          "kernel_matches_oracle": true,
+          "kernel_pair": null
+        }
+      },
+      "raw_pair_tie": true,
+      "timing": {
+        "b2_median_ns_per_call": 98187.0,
+        "p_median_ns_per_call": 7960.0,
+        "p_minus_b2_paired_median_ns_per_call": -90329.0
+      }
+    }
+  ],
+  "environment": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.9"
+  },
+  "failures": [],
+  "scope": "Synthetic development evidence; no exact byte-flow or general performance claim.",
+  "timed": true,
+  "timing_protocol": {
+    "alternating_order": true,
+    "calls_per_batch": 100,
+    "clock": "perf_counter_ns",
+    "paired_batches": 21,
+    "warmup_per_method": 10
+  },
+  "timing_scope": "In-memory witness selection only; excludes I/O, validation, replay and scoring."
+}
