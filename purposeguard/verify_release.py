@@ -1,0 +1,174 @@
+"""Run the fixed local PurposeGuard release verification; no release approval implied."""
+
+import argparse
+from html.parser import HTMLParser
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MAX_OUTPUT = 2 * 1024 * 1024
+TIMEOUT = 180
+IDENTITY = "benchmark/identity-v1/"
+
+
+def _invoke(args, scratch):
+    # Bound the parser read; the fixed trusted commands have no arbitrary output inputs.
+    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "HOME", "USERPROFILE")
+           if key in os.environ}
+    env.update(TEMP=scratch, TMP=scratch, TMPDIR=scratch)
+    with tempfile.TemporaryFile(dir=scratch) as capture:
+        child = subprocess.run([sys.executable, "-E", "-B", "-m", *args],
+                               cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                               stdout=capture, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+        capture.seek(0)
+        data = capture.read(MAX_OUTPUT + 1)
+    if len(data) > MAX_OUTPUT:
+        raise ValueError("verification output limit")
+    return child.returncode, data.decode("utf-8")
+
+
+def _replay(result):
+    return (result["run_health"] == "complete"
+            and {f["rule_id"]: f["verdict"] for f in result["findings"]} == {
+                "read_input": "conforms_on_observed_trace", "preview_no_output": "violation"
+            })
+
+
+def _grouped(result):
+    labels = {"conforms_on_observed_trace", "violation", "inconclusive"}
+    cases = result["cases"]
+    if (not isinstance(cases, list) or len(cases) != 4
+            or not all(isinstance(row, dict) and isinstance(row.get("case"), str) and all(
+                isinstance(row.get(key), list) and len(row[key]) == 2
+                and all(isinstance(value, str) and value in labels for value in row[key])
+                for key in ("P", "B2", "expected")
+            ) for row in cases)):
+        return False
+    return (result["endpoints"] == ["write_authorization", "possible_dependency"]
+            and len({r["case"] for r in cases}) == 4
+            and {r["case"] for r in cases if r["expected"][0] != r["expected"][1]}
+            == {"manifest.separate", "report.prepare"}
+            and all(row["P"] == row["B2"] == row["expected"] for row in cases))
+
+
+def _metadata(result):
+    rows = result["cases"]
+    return (result["exact_byte_dependency_scored"] is False
+            and result["endpoints"] == ["output_write_authorization", "possible_dependency"]
+            and len(rows) == 6 and {row["family"] for row in rows} == {"archive", "image"}
+            and all(row["P"] == row["B2"] == row["expected"] for row in rows))
+
+
+def _observer(result, mode):
+    expected = {
+        "read-write": (["input", "output"], [("file_read", "success"), ("file_write", "success")]),
+        "missing": (["missing"], [("open", "failure"), ("file_read", "not_performed")]),
+        "open-only": (["input"], [("open", "success"), ("file_read", "not_performed")]),
+    }[mode]
+    return (result["mode"] == mode and result["fixture_check_passed"] is True
+            and result["audit_truncated"] is False and result["audit_coverage"] == "alias_attempts_only"
+            and result["audit_open_attempts"] ==
+            [{"event": "open_attempt", "alias": alias} for alias in expected[0]]
+            and [(item["operation"], item["result"]) for item in result["explicit_wrapper_outcomes"]] == expected[1])
+
+
+class _Dashboard(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.details = 0
+        self.bad = False
+
+    def handle_starttag(self, tag, attrs):
+        self.details += tag == "details"
+        allowed_asset = all(
+            name not in ("src", "srcset", "action") and not name.startswith("on")
+            and (name != "href" or (value is not None and value.startswith("#")))
+            for name, value in attrs
+        )
+        if not allowed_asset or tag in ("script", "link", "iframe", "form", "object", "embed"):
+            self.bad = True
+
+
+def _dashboard(text):
+    parser = _Dashboard()
+    parser.feed(text)
+    parser.close()
+    return (not parser.bad and parser.details == 6 and "default-src 'none'" in text
+            and all(label in text for label in ("Actual preview", "Actual export: allow policy",
+                                                "Policy-only replay: deny policy")))
+
+
+def _checks(smoke_only):
+    if not smoke_only:
+        yield "unit_suite", ("unittest", "discover", "-s", "tests", "-q"), 0, lambda text: (bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text))
+                       and text.rstrip().endswith("\nOK"))
+    yield "replay", ("purposeguard.replay", "--contract", "fixtures/synthetic/contracts/preview.json",
+                     "--manifest", "fixtures/synthetic/manifests/preview.json",
+                     "--trace", "fixtures/synthetic/traces/shared.jsonl"), 0, lambda text: _replay(json.loads(text))
+    for candidate, exit_code, reason in (("same", 0, "scope_match"), ("changed", 1, "scope_changed"),
+                                          ("unknown", 2, "invalid_manifest")):
+        yield ("identity_" + candidate,
+               ("purposeguard.assessment_identity", "--prior", IDENTITY + "prior.json",
+                "--candidate", IDENTITY + f"candidate-{candidate}.json"),
+               exit_code, lambda text, r=reason: (
+                   (result := json.loads(text))["reason"] == r
+                   and result["prior_evidence_applicable"] is (r == "scope_match")
+               ))
+    yield ("grouped_v2", ("purposeguard.grouped_benchmark", "--corpus", "grouped-v2"),
+           0, lambda text: _grouped(json.loads(text)))
+    yield "metadata", ("purposeguard.metadata_benchmark",), 0, lambda text: _metadata(json.loads(text))
+    yield "witness_score_only", ("purposeguard.witness_benchmark", "--score-only"), 0, lambda text: (
+        (report := json.loads(text))["timed"] is False and report["failures"] == []
+        and isinstance(report["cases"], list) and len(report["cases"]) == 10
+        and all(row["actual_replay_matches_oracle"] is True
+                and all(row["methods"][method]["kernel_matches_oracle"] is True
+                        and row["methods"][method]["finding_matches_oracle"] is True
+                        for method in ("P", "B2")) for row in report["cases"])
+    )
+    for mode in ("read-write", "missing", "open-only"):
+        yield "observer_" + mode, ("purposeguard.attempt_trial", mode), 0, lambda text, m=mode: _observer(json.loads(text), m)
+    yield "offline_dashboard", ("purposeguard.compare_dashboard",), 0, _dashboard
+
+
+def verify(smoke_only=False):
+    results = []
+    with tempfile.TemporaryDirectory(prefix="purposeguard-verify-") as scratch:
+        for name, args, expected_code, check in _checks(smoke_only):
+            try:
+                code, text = _invoke(args, scratch)
+                passed = code == expected_code and bool(check(text))
+            except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
+                passed = False
+            results.append({"check": name, "passed": passed})
+    return {
+        "mode": "smoke_only" if smoke_only else "full",
+        "checks": results, "passed": bool(results) and all(row["passed"] for row in results),
+        "scope": "Fixed offline regression checks only; not production release approval.",
+    }
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, _message):
+        self.print_usage(sys.stderr)
+        self.exit(2, "Invalid fixed verification arguments.\n")
+
+
+def main(argv=None):
+    parser = _Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--smoke-only", action="store_true", help="run fixed checks without unittest discovery")
+    args = parser.parse_args(argv)
+    try:
+        outcome = verify(args.smoke_only)
+    except OSError:
+        outcome = {"passed": False, "error": "verification_environment_failed"}
+    print(json.dumps(outcome, indent=2, sort_keys=True))
+    return 0 if outcome["passed"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
