@@ -54,3 +54,5 @@ The [guided demo](checkpoints/PG-DEMO-0001.md) uses only the pinned benign fixtu
 Open the generated [guided preview](demo/PurposeGuard-Guided-Preview.html), [guided export](demo/PurposeGuard-Guided-Export.html), or [blocked review](demo/PurposeGuard-Guided-Blocked.html). They illustrate actual scoped evidence versus a checklist that has no execution. See [guided report checkpoint](checkpoints/PG-UI-0003.md). To generate a new local HTML review, run `python -B -m purposeguard.review_report --task preview --read allow --write deny --reviewed --out new-review.html`.
 
 The [working thesis manuscript](docs/12-thesis-draft.md) and [reproducibility record](docs/11-reproducibility-record.md) summarize the measured evidence and remaining qualification gates.
+
+Run "python -m purposeguard --help" for the unified offline CLI. The familiar fixed module commands remain available. The full Windows regression gate passed 109 tests and 17 checks at a6eb673; see the source checkpoints for scope.
