@@ -1,0 +1,5 @@
+{
+  "preview": ["inconclusive", "inconclusive"],
+  "export": ["conforms_on_observed_trace", "conforms_on_observed_trace"],
+  "export_policy_counterfactual": ["violation", "violation"]
+}
