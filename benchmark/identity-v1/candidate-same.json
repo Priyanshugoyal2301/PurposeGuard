@@ -1,0 +1,35 @@
+{
+  "component": {
+    "artifact_sha256": "e18911141a4d650cef85513814d098fca6fa7750052c3b322cca24db54ed11c5",
+    "name": "review-demo",
+    "version": "1.0"
+  },
+  "contract": {
+    "id": "review-demo",
+    "sha256": "04bfc123c08650da2041ab2d9642e812c1babb2b2807ba86ae06da1fb2799544",
+    "version": "1.0"
+  },
+  "dependencies": [
+    {
+      "artifact_sha256": "75fe687bca6f3ec42d6305db50d43d1bc8ab4eeea52e954fa6c0a49e47adb348",
+      "name": "helper-b",
+      "version": "1.0"
+    },
+    {
+      "artifact_sha256": "1a2e407d9607c13b219fcffa0d70e6ea833a4f0a39366fa0484cda0a707d8775",
+      "name": "helper-a",
+      "version": "1.0"
+    }
+  ],
+  "dependencies_complete": true,
+  "environment_sha256": "4781f4a05b6a18f437582b8a02fcd98b722ebab9cb222a2f8ee13056e4451c20",
+  "evaluator": {
+    "build_sha256": "b206d22a6ef36ec158c2b3c846e775cff7d8a25bf78545af087b9fd61079e50f",
+    "version": "1.0"
+  },
+  "schema_version": "1.0",
+  "workflow": {
+    "definition_sha256": "2b03c6f9cbfb158d5a0fccd3383a931dde658c4f3ae62c6cd1b921cfec562771",
+    "id": "preview"
+  }
+}
