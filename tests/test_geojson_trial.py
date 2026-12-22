@@ -28,7 +28,7 @@ class GeoJSONTrialTests(unittest.TestCase):
 
     def test_export_cli(self):
         raw = subprocess.check_output([
-            sys.executable, "-m", "purposeguard.geojson_trial", "--workflow", "export",
+            sys.executable, "-B", "-m", "purposeguard.geojson_trial", "--workflow", "export",
             "--input", str(self.path), "--sha256", self.digest,
         ])
         result = json.loads(raw)
@@ -48,7 +48,7 @@ class GeoJSONTrialTests(unittest.TestCase):
 
     def test_digest_format_failure_is_redacted(self):
         run = subprocess.run([
-            sys.executable, "-m", "purposeguard.geojson_trial", "--workflow", "export",
+            sys.executable, "-B", "-m", "purposeguard.geojson_trial", "--workflow", "export",
             "--input", str(self.path), "--sha256", "invalid private detail",
         ], capture_output=True, check=False)
         self.assertEqual(run.returncode, 2)
