@@ -1,0 +1,7 @@
+# PG-ISO-0001: simulated isolation-readiness record
+
+The [frozen protocol](../benchmark/isolation-readiness-v1/PROTOCOL.md) restricts this offline validator to fabricated records. Four identity fields bind 14 required control categories, including network state, shares, clean image, credentials, finite resource/output limits, bounded one-way sanitized export and teardown qualification. Every control must appear exactly once, declared asserting/observing IDs differ, declared observation is verified, exact binding matches, and UTC observation/review/expiry are ordered. Missing, stale relative to the declared review time, conflicting or malformed evidence returns not_ready.
+
+Complete fabricated evidence returns evidence_complete_for_review, never permission to launch. Every response contains simulated_only:true and launch_authorized:false. Independent CLI QA accepted a fabricated complete record and rejected simulated:false, with both responses explicitly denying launch authorization. Eight focused tests and all 87 integrated Windows tests passed at d391dd3.
+
+This does not authenticate observers, establish actual current freshness, verify a guest, create a hypervisor, enforce quotas, allow arbitrary execution or prove sandbox safety. No real guest was checked. Separately approved disposable guest/controller verification and benign teardown/negative tests remain a major gate. Device passthrough and guest-to-host capabilities require verification in that future real environment.

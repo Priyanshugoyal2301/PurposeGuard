@@ -1,0 +1,843 @@
+[
+  {
+    "admissible_kernel_pairs": [
+      [
+        "e1",
+        "e2"
+      ]
+    ],
+    "effect": "allow",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "conforms_on_observed_trace",
+    "health": "complete",
+    "id": "same-allow",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [
+      [
+        "e1",
+        "e4"
+      ],
+      [
+        "e2",
+        "e3"
+      ]
+    ],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e2",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 2
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e3",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 3
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e4",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 4
+      }
+    ],
+    "expected_path_verdict": "violation",
+    "health": "complete",
+    "id": "multiple-deny",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "complete",
+    "id": "split-actor",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [],
+    "effect": "allow",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "complete",
+    "id": "reversed",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "failure",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "complete",
+    "id": "failed-read",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "other",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "complete",
+    "id": "wrong-role",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [
+      [
+        "e1",
+        "e2"
+      ]
+    ],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "violation",
+    "health": "partial",
+    "id": "partial-deny",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [
+      [
+        "e1",
+        "e2"
+      ]
+    ],
+    "effect": "allow",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "partial",
+    "id": "partial-allow",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [
+      [
+        "e1",
+        "e2"
+      ]
+    ],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 2
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "failed",
+    "id": "failed-health",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  },
+  {
+    "admissible_kernel_pairs": [],
+    "effect": "deny",
+    "events": [
+      {
+        "actor_id": "a",
+        "event_id": "e1",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 1
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e2",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 2
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e3",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 3
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e4",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 4
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e5",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 5
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e6",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 6
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e7",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 7
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e8",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 8
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e9",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 9
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e10",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 10
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e11",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 11
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e12",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 12
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e13",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 13
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e14",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 14
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e15",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 15
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e16",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 16
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e17",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 17
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e18",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 18
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e19",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 19
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e20",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 20
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e21",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 21
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e22",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 22
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e23",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 23
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e24",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 24
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e25",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 25
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e26",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 26
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e27",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 27
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e28",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 28
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e29",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 29
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e30",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 30
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e31",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 31
+      },
+      {
+        "actor_id": "a",
+        "event_id": "e32",
+        "op": "file_read",
+        "resource_id": "src",
+        "result": "success",
+        "sequence": 32
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e33",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 33
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e34",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 34
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e35",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 35
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e36",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 36
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e37",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 37
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e38",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 38
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e39",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 39
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e40",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 40
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e41",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 41
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e42",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 42
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e43",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 43
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e44",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 44
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e45",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 45
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e46",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 46
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e47",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 47
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e48",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 48
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e49",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 49
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e50",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 50
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e51",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 51
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e52",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 52
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e53",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 53
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e54",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 54
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e55",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 55
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e56",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 56
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e57",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 57
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e58",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 58
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e59",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 59
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e60",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 60
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e61",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 61
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e62",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 62
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e63",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 63
+      },
+      {
+        "actor_id": "b",
+        "event_id": "e64",
+        "op": "file_write",
+        "resource_id": "dst",
+        "result": "success",
+        "sequence": 64
+      }
+    ],
+    "expected_path_verdict": "inconclusive",
+    "health": "complete",
+    "id": "stress-no-pair",
+    "roles": {
+      "dst": "fixture_output",
+      "other": "other",
+      "src": "fixture_input"
+    }
+  }
+]
