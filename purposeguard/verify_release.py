@@ -115,6 +115,16 @@ def _guided(result, writes):
             and {finding["rule_id"]: finding["verdict"] for finding in report["findings"]} == expected)
 
 
+def _guided_report(text, completed):
+    parser = _Dashboard()
+    parser.feed(text)
+    parser.close()
+    common = not parser.bad and "default-src 'none'" in text
+    if completed:
+        return common and "Reviewed fixture completed" in text and "Rule results" in text
+    return common and "Blocked by the demo gate" in text and "Fixture not executed" in text and "Rule results" not in text
+
+
 def _checks(smoke_only):
     if not smoke_only:
         yield "unit_suite", ("unittest", "discover", "-s", "tests", "-q"), 0, lambda text: (bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text))
@@ -155,6 +165,12 @@ def _checks(smoke_only):
                                   and result["execution_attempted"] is False and result["report"] is None
                                   and result["observations"] == [])
 
+
+
+    yield "guided_html_preview", ("purposeguard.review_report", "--task", "preview", "--read", "allow",
+                                   "--write", "deny", "--reviewed"), 0, lambda text: _guided_report(text, True)
+    yield "guided_html_blocked", ("purposeguard.review_report", "--task", "export", "--read", "allow",
+                                   "--write", "deny", "--reviewed"), 0, lambda text: _guided_report(text, False)
 
 
 def verify(smoke_only=False):

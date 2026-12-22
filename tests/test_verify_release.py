@@ -16,6 +16,8 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertIn("guided_preview", names)
         self.assertIn("guided_export", names)
         self.assertIn("guided_blocked", names)
+        self.assertIn("guided_html_preview", names)
+        self.assertIn("guided_html_blocked", names)
 
     @patch("purposeguard.verify_release._checks")
     @patch("purposeguard.verify_release._invoke")
