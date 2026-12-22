@@ -1,0 +1,46 @@
+{
+  "archive": {
+    "bytes": 217,
+    "expected": {
+      "count": 2,
+      "entries": [
+        {
+          "name": "alpha.txt",
+          "size": 4
+        },
+        {
+          "name": "beta.txt",
+          "size": 5
+        }
+      ],
+      "total_bytes": 9
+    },
+    "fixture": "inventory.zip",
+    "sha256": "0bfd6cdbb0e68c71342c544cac468fbed3264d7fc7d5a2d960655831d45aa3fd"
+  },
+  "image": {
+    "bytes": 17,
+    "expected": {
+      "format": "P5",
+      "height": 2,
+      "maxval": 255,
+      "width": 3
+    },
+    "fixture": "catalog.pgm",
+    "sha256": "46a06d941d83b70259bd1afb1f0304201f53b193f56333cd8e1be248f56e5d07"
+  },
+  "policy": {
+    "export": [
+      "conforms_on_observed_trace",
+      "conforms_on_observed_trace"
+    ],
+    "export_policy_counterfactual": [
+      "violation",
+      "violation"
+    ],
+    "preview": [
+      "inconclusive",
+      "inconclusive"
+    ]
+  }
+}
