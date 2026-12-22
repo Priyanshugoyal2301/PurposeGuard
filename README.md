@@ -56,3 +56,5 @@ Open the generated [guided preview](demo/PurposeGuard-Guided-Preview.html), [gui
 The [working thesis manuscript](docs/12-thesis-draft.md) and [reproducibility record](docs/11-reproducibility-record.md) summarize the measured evidence and remaining qualification gates.
 
 Run "python -m purposeguard --help" for the unified offline CLI. The familiar fixed module commands remain available. The full Windows regression gate passed 109 tests and 17 checks at a6eb673; see the source checkpoints for scope.
+
+Run "python -m purposeguard metadata" for the fixed installed-package [metadata-only candidate](checkpoints/PG-STATIC-0001.md). It reads declared metadata without importing the target and grants no permissions or contract. Latest Windows verification: 114 tests and 18/18 offline gates; the exact earlier 109-test checkpoint also passed Linux (not a claim that arbitrary package testing is isolated).
