@@ -20,3 +20,5 @@ PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in p
 [Dedicated local VM host preparation](PG-VM-0001.md): installed hypervisor and powered-off settings verified; guest installation and actual isolation qualification remain open. This does not close PG-0006.
 
 [Verified offline Debian base installation](PG-VM-0002.md): guest login, loopback-only baseline, clean disk boot and powered-off snapshot verified. PG-0006 still open.
+
+[Disposable clone and read-only input pilot](PG-VM-0003.md): verified static media, checksum receipt, teardown and unchanged baseline; resource and general export gates remain open.
