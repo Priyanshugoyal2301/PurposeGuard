@@ -22,8 +22,10 @@ python -B -m purposeguard.replay --contract fixtures/synthetic/contracts/preview
 
 Exit 0 means the report was produced, not that the dependency passed. Exit 2 means invalid inputs; exit 1 means a file operation failed. Use `--out` to create a new report file without replacing an existing one.
 
-**Status:** The prototype replays synthetic observations and evaluates direct rules locally. It also flags possible same-actor read/write dependencies under explicit path rules. It does not execute packages, collect events, verify actual data flow, or deploy a service. This is not a production security decision tool.
+**Status:** The prototype replays synthetic observations and evaluates direct rules locally. It also flags possible same-actor read/write dependencies under explicit path rules. Reviewed local pilot wrappers record explicit application-level read/write observations. It does not execute unreviewed packages, collect whole-system events, verify actual data flow, or deploy a service. This is not a production security decision tool.
 
 Run the synthetic smoke benchmark with `python -B -m purposeguard.benchmark`. This is not a held-out research evaluation.
 
 Add `--format html --out report.html` to the replay command for a standalone browser report. The output is local and contains no scripts or external assets. Open the generated file in a browser; its coverage and findings describe only the supplied trace.
+
+Run the pinned public-data projection experiment with `python -B -m purposeguard.geojson_benchmark`. See the [experiment checkpoint](checkpoints/PG-REAL-0004.md) for actual workload commands, source provenance and limitations. The contextual reference and PurposeGuard tie on this demonstration; it is not independent real-system validation.
