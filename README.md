@@ -40,3 +40,13 @@ Run the pinned public-data projection experiment with `python -B -m purposeguard
 - [Thesis outline](docs/09-thesis-outline.md) and [assessment lifecycle](docs/10-assessment-lifecycle.md): design and research context, including the unimplemented dedicated-guest, network and Android extensions.
 
 Do not install or run arbitrary third-party software in this prototype. Real isolation and an independently verified broader workload evaluation remain separate gates.
+
+**Try the end-to-end guided review:**
+
+```shell
+python -B -m purposeguard.review_demo --task preview --read allow --write deny --reviewed
+python -B -m purposeguard.review_demo --task export --read allow --write allow --reviewed
+python -B -m purposeguard.verify_release
+```
+
+The [guided demo](checkpoints/PG-DEMO-0001.md) uses only the pinned benign fixture. Denied required operations or incomplete review are not executed by this demo, which does not enforce another program. The full offline verification gate is a regression result, not release approval.
