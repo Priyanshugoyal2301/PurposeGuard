@@ -173,6 +173,14 @@ def _checks(smoke_only):
                                    "--write", "deny", "--reviewed"), 0, lambda text: _guided_report(text, False)
 
 
+    yield "static_metadata_intake", ("purposeguard.static_intake",), 0, lambda text: (
+        (result := json.loads(text))["status"] == "candidate_for_review"
+        and result["review_required"] is True and result["contract"] is None
+        and result["declared_metadata"]["name"] == "jsonschema"
+        and result["declared_metadata"]["version"] == "4.26.0"
+        and result["candidate"]["permissions"] == {"read": "unknown", "write": "unknown", "network": "unknown"}
+    )
+
 def verify(smoke_only=False):
     results = []
     with tempfile.TemporaryDirectory(prefix="purposeguard-verify-") as scratch:

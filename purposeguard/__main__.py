@@ -11,6 +11,7 @@ COMMANDS = {
     "identity": ("assessment_identity", True, "Compare local assessment identity records."),
     "verify": ("verify_release", True, "Run fixed offline regression checks."),
     "purpose": ("purpose_intake", False, "Review explicit fixture choices and draft a v1 contract."),
+    "metadata": ("static_intake", True, "Suggest a review task from fixed installed metadata."),
     "readiness": ("isolation_readiness", True, "Review a simulated isolation-evidence record."),
     "observer": ("attempt_trial", False, "Run the fixed attempt/outcome fixture demonstration."),
     "replay": ("replay", True, "Evaluate local recorded observations under a v1 contract."),
