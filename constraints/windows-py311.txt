@@ -1,0 +1,8 @@
+# Observed Windows Python 3.11 test environment; see docs/11-reproducibility-record.md.
+# Optional constraints, not a complete dependency closure or a hash lock.
+jsonschema==4.26.0
+attrs==26.1.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==0.30.0
+typing-extensions==4.15.0
