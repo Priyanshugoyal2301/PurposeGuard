@@ -39,6 +39,8 @@ Run the pinned public-data projection experiment with `python -B -m purposeguard
 
 Run the frozen staged SQLite comparison with `python -B -m purposeguard.sqlite_staged_benchmark`. It compares a real temporary two-worker relay and one-worker direct export, plus preview and policy/coverage projections. The [checkpoint](checkpoints/PG-REAL-0006.md) explains why a verified functional handoff still does not prove exact byte flow.
 
+Run `python -B -m purposeguard.journal_benchmark` for a [fixed-output journal control](checkpoints/PG-REAL-0007.md): two different checklists produce identical journal bytes, even though their reads precede an append. The report marks that link as possible, not proven.
+
 ## Demonstration and thesis evidence
 
 - Open [the generated offline comparison dashboard](demo/PurposeGuard-Comparison-Dashboard.html) in a browser. It shows an actual benign image preview, an allowed export, and a policy-only replay of the same export under deny. It does not certify software safety. To regenerate to a new file, use `python -B -m purposeguard.compare_dashboard --out comparison.html`.

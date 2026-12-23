@@ -1,14 +1,10 @@
 """Equal-input comparison for the frozen staged SQLite development workload."""
 import copy
 import json
-from pathlib import Path
 import sys
-import tempfile
 
-from purposeguard.benchmark import _direct, _reference_path
-from purposeguard.replay import replay
+from purposeguard.contextual_compare import predict_pair
 from purposeguard.sqlite_staged_trial import MODES, TrialError, _oracle, run_trial
-from purposeguard.witness_benchmark import pairwise_witness
 
 
 UNKNOWN = "inconclusive"
@@ -69,37 +65,6 @@ def _project(trial, config, gap):
     return contract, manifest, events
 
 
-def _baseline(contract, manifest, events):
-    """Independent existing direct/paired rules plus equivalent visible evidence."""
-    health, roles = manifest["run_health"], manifest["resource_roles"]
-    common = events, roles, health
-    findings = []
-    for rule in contract["direct_rules"]:
-        verdict = _direct(*common, rule)
-        ids = []
-        if verdict != UNKNOWN:
-            scoped = [event for event in events if event["op"] == rule["operation"]
-                      and roles[event["resource_id"]] == rule["role"]]
-            matching = [item["event_id"] for item in scoped if item["result"] == rule["result"]]
-            ids = matching if rule["effect"] == "allow" or verdict == "violation" else [
-                item["event_id"] for item in scoped]
-        findings.append(dict(rule_id=rule["id"], verdict=verdict, event_ids=ids,
-                             evidence_kind="observed" if ids else "insufficient",
-                             limitation="Direct observed rule evidence does not establish content transfer." if ids
-                             else "Insufficient observations for the direct rule."))
-    for rule in contract["path_rules"]:
-        verdict = _reference_path(*common, rule)
-        witness = pairwise_witness(events, roles, rule["source_role"], rule["destination_role"])
-        if verdict != UNKNOWN and witness is None:
-            raise TrialError("contextual baseline witness mismatch")
-        ids = list(witness) if verdict != UNKNOWN else []
-        findings.append(dict(rule_id=rule["id"], verdict=verdict, event_ids=ids,
-                             evidence_kind="possible_dependency" if ids else "insufficient",
-                             limitation="Same-actor ordered observations do not establish actual content transfer." if ids
-                             else "Insufficient observations for this possible dependency rule."))
-    return findings
-
-
 def _ordered_findings(findings):
     by_id = {finding["rule_id"]: finding for finding in findings}
     if len(findings) != len(ENDPOINTS) or set(by_id) != set(ENDPOINTS):
@@ -110,13 +75,8 @@ def _ordered_findings(findings):
 def _predict(contract, manifest, events):
     # Production replay and contextual baseline see the exact same event list,
     # contract, roles and declared coverage; functional output values are absent.
-    with tempfile.TemporaryDirectory(prefix="purposeguard-sqlite-compare-") as folder:
-        c, m, t = (Path(folder) / name for name in ("contract.json", "manifest.json", "trace.jsonl"))
-        c.write_text(json.dumps(contract), encoding="utf-8")
-        m.write_text(json.dumps(manifest), encoding="utf-8")
-        t.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
-        report = replay(c, m, t)
-    return _ordered_findings(report["findings"]), _ordered_findings(_baseline(contract, manifest, events))
+    p, b2 = predict_pair(contract, manifest, events)
+    return _ordered_findings(p), _ordered_findings(b2)
 
 
 def _expected_evidence(case):
