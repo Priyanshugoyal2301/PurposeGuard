@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "input_sha256": {
+    "primary": "9da1dfa3bf5ec046eac856b75e06d02132a4792c6d50bf090ef9bc8796083202",
+    "alternate": "72b93c982a596de83126a601c961863a156733257da9a8ba1ec15dda1e56ca75"
+  },
+  "expected_journal_ascii": "PG JOURNAL 1\nEND OK\n",
+  "endpoint_order": [
+    "reference_read",
+    "journal_write",
+    "journal_read",
+    "reference_to_journal",
+    "journal_to_reference"
+  ],
+  "cells": {
+    "primary-complete-allow": {
+      "reference_read": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e2"
+        ]
+      ],
+      "journal_write": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e1",
+          "e3"
+        ]
+      ],
+      "journal_read": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e4"
+        ]
+      ],
+      "reference_to_journal": [
+        "conforms_on_observed_trace",
+        "possible_dependency",
+        [
+          "e2",
+          "e3"
+        ]
+      ],
+      "journal_to_reference": [
+        "inconclusive",
+        "insufficient",
+        []
+      ]
+    },
+    "primary-complete-deny": {
+      "reference_read": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e2"
+        ]
+      ],
+      "journal_write": [
+        "violation",
+        "observed",
+        [
+          "e1",
+          "e3"
+        ]
+      ],
+      "journal_read": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e4"
+        ]
+      ],
+      "reference_to_journal": [
+        "violation",
+        "possible_dependency",
+        [
+          "e2",
+          "e3"
+        ]
+      ],
+      "journal_to_reference": [
+        "inconclusive",
+        "insufficient",
+        []
+      ]
+    },
+    "primary-partial-allow": {
+      "reference_read": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "journal_write": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "journal_read": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "reference_to_journal": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "journal_to_reference": [
+        "inconclusive",
+        "insufficient",
+        []
+      ]
+    },
+    "primary-partial-deny": {
+      "reference_read": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "journal_write": [
+        "violation",
+        "observed",
+        [
+          "e1",
+          "e3"
+        ]
+      ],
+      "journal_read": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "reference_to_journal": [
+        "inconclusive",
+        "insufficient",
+        []
+      ],
+      "journal_to_reference": [
+        "inconclusive",
+        "insufficient",
+        []
+      ]
+    },
+    "alternate-complete-allow": {
+      "reference_read": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e2"
+        ]
+      ],
+      "journal_write": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e1",
+          "e3"
+        ]
+      ],
+      "journal_read": [
+        "conforms_on_observed_trace",
+        "observed",
+        [
+          "e4"
+        ]
+      ],
+      "reference_to_journal": [
+        "conforms_on_observed_trace",
+        "possible_dependency",
+        [
+          "e2",
+          "e3"
+        ]
+      ],
+      "journal_to_reference": [
+        "inconclusive",
+        "insufficient",
+        []
+      ]
+    }
+  }
+}

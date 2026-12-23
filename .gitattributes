@@ -5,3 +5,6 @@ benchmark/identity-v1/artifact-v1.txt -text
 benchmark/identity-v1/artifact-v2.txt -text
 benchmark/sqlite-staged-v1/orders.json -text
 benchmark/sqlite-staged-v1/oracle.json -text
+benchmark/journal-control-v1/*.txt -text
+benchmark/journal-control-v1/oracle.json -text
+benchmark/journal-control-v1/PROTOCOL.md text eol=lf
