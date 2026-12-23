@@ -3,3 +3,5 @@ benchmark/metadata-v1/catalog.pgm -text
 benchmark/metadata-v1/inventory.zip -text
 benchmark/identity-v1/artifact-v1.txt -text
 benchmark/identity-v1/artifact-v2.txt -text
+benchmark/sqlite-staged-v1/orders.json -text
+benchmark/sqlite-staged-v1/oracle.json -text
