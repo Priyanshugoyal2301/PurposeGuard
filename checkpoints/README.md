@@ -29,4 +29,6 @@ PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in p
 
 [Bounded full-suite verification deadline](PG-VERIFY-0002.md): exact unit-suite-only timeout corrected; full Windows and Linux offline checks passed; actual guest pending.
 
-[Fixed-probe second trial preflight and safe stop](PG-VM-0006.md): exact static input and separate clone verified, memory guard prevented launch, clone removed and base/ISO unchanged; actual guest probe pending.
+[Fixed-probe second trial preflight and safe stop](PG-VM-0006.md): exact static input and separate clone verified, memory guard prevented launch, clone removed and base/ISO unchanged; actual guest probe pending at that checkpoint.
+
+[Fixed benign guest probe and manual receipt](PG-VM-0007.md): fresh disposable clone completed the exact reviewed positive probe; independently observed guest boundaries and receipt, with verified teardown and unchanged checked artifacts. Enforcement, negative controls, general export and PG-0006 closure remain open.
