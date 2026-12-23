@@ -3,6 +3,12 @@
 
 PurposeGuard is a defensive research prototype for checking whether a Python component's observed behavior conforms to a developer-declared task. It should help a reviewer see the relevant rule, evidence and uncertainty before deciding whether to integrate the component. A scoped finding does not establish that a package is safe or malicious.
 
+## Verified status (December 23, 2026)
+
+- **18/18 fixed offline verification checks** passed on Windows and ordinary development Linux at [2f672d1](https://github.com/Priyanshugoyal2301/PurposeGuard/commit/2f672d12725f757e76bede6ec7452732d23dbe58). The separate Windows unit run logged **135/135** before one timeout regression was added; the corrected full gate includes the unit suite. [Exact verification record](checkpoints/PG-VERIFY-0002.md).
+- The [historical 55-test checkpoint](checkpoints/PG-REAL-0005.md) at [b3856c1](https://github.com/Priyanshugoyal2301/PurposeGuard/commit/b3856c15352aff7b0fdaefdb15e9bbaa2f76815c) was a collection of automated regression checks, not 55 applications or independent workloads. For example, [ZIP tests](https://github.com/Priyanshugoyal2301/PurposeGuard/blob/b3856c15352aff7b0fdaefdb15e9bbaa2f76815c/tests/test_archive_trial.py) check actual preview/export, inventory-only behavior, and changed input rejection; [PGM tests](https://github.com/Priyanshugoyal2301/PurposeGuard/blob/b3856c15352aff7b0fdaefdb15e9bbaa2f76815c/tests/test_image_catalog_trial.py) check no output on preview, correct fixed dimensions on export, and no export on invalid headers. The same observed export is re-evaluated under deny without a second write. Both PurposeGuard and the contextual reference matched the 12 frozen metadata-pilot endpoints; no detection advantage was shown.
+- The [first read-only guest pilot](checkpoints/PG-VM-0003.md) is separate from [resource probe](checkpoints/PG-VM-0004.md) and [receipt validator](checkpoints/PG-VM-0005.md) development checks. The [second trial preboot](checkpoints/PG-VM-0006.md) was stopped safely when memory fell below the threshold before launch. Actual resource enforcement, general evidence export, broader isolation qualification and independent holdout remain open. No arbitrary packages or APKs have been executed; nothing here certifies safety.
+
 ## Read in this order
 1. [Research gap and prior art](docs/01-research-gap.md)
 2. [System architecture and milestones](docs/02-architecture.md)
@@ -57,4 +63,4 @@ The [working thesis manuscript](docs/12-thesis-draft.md) and [reproducibility re
 
 Run "python -m purposeguard --help" for the unified offline CLI. The familiar fixed module commands remain available. The full Windows regression gate passed 109 tests and 17 checks at a6eb673; see the source checkpoints for scope.
 
-Run "python -m purposeguard metadata" for the fixed installed-package [metadata-only candidate](checkpoints/PG-STATIC-0001.md). It reads declared metadata without importing the target and grants no permissions or contract. Latest Windows verification: 114 tests and 18/18 offline gates; the exact earlier 109-test checkpoint also passed Linux (not a claim that arbitrary package testing is isolated).
+Run "python -m purposeguard metadata" for the fixed installed-package [metadata-only candidate](checkpoints/PG-STATIC-0001.md). It reads declared metadata without importing the target and grants no permissions or contract. The historical static-intake checkpoint recorded 114 tests and 18/18 offline gates; see the dated verified status above for subsequent regression evidence. Neither result establishes isolation.

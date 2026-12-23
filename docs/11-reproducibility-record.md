@@ -31,10 +31,14 @@ Performance results in PG-EVAL-0003 are deliberately separate from regression ga
 
 A read-only capability check of the original laptop did not find WindowsSandbox.exe; wsl.exe was present, which is not verification of containment. No system features were changed. Establish a separately approved disposable guest and independently verify controls before any expanded testing; do not directly launch unknown packages or collect user secrets.
 
-## Latest verified static-intake checkpoint
+## Historical verified static-intake checkpoint
 
 Windows Python 3.11.9: 114 discovered unit tests and all 18 full fixed offline gates passed at code revision 9a1813ba5f55f549d98b41c3d412aa148c160596. The later exact checkpoint 35817a87ff247d0fa2ec5232faa7f92c20b37a54 contains the same tested code plus documentation; independent Linux 6.18.64 x86_64 / Python 3.12.16 imported the SHA-256-verified Git bundle (67f14be08a51b03f509bca64167110dae6d7310f1cde97a27523e8bbf0ebbc4f, required public base f974b1f0a4140c7e925a4b41147ea05e08547ff1) in a clean detached checkout. `python -B -m purposeguard verify` passed 18/18, and the separate 114-test suite passed in 6.701 seconds with a clean checkout afterward. The actual Linux metadata command independently produced the fixed jsonschema candidate with unknown read/write/network permissions, review required, and null contract.
 
 The optional [Windows](../constraints/windows-py311.txt) and [Linux](../constraints/linux-py312.txt) constraints preserve the six observed distribution versions listed above. Windows installed versions were independently rechecked; Linux constraints mirror its recorded environment. These are optional version constraints, not cryptographically verified artifact locks or a guarantee of complete resolved dependencies. No dependencies were downloaded or installed by this verification.
 
 The standard-path executable lookups on the original laptop did not find Windows Sandbox, Hyper-V VMConnect, VirtualBox VBoxManage or VMware vmrun. That is a limited discovery observation, not a definitive OS capability assessment. No system setting was changed. Actual dedicated guest qualification requires an independently verified environment and separate authorization; ordinary WSL or the general development cloud are not a verified sandbox.
+
+## December 23, 2026 update
+
+See [dated verified status](../README.md#verified-status-december-23-2026) and [exact verification record](../checkpoints/PG-VERIFY-0002.md). At 2f672d1, 18/18 fixed offline checks passed on Windows and ordinary development Linux; the previously logged direct Windows unit run was 135/135 before the added timeout regression. The exact fixed-suite deadline was extended from 180 to 600 seconds; all other gates and guest bounds were unchanged. These are engineering regression results. The [first read-only guest pilot](../checkpoints/PG-VM-0003.md) is separate from [resource qualification preparation](../checkpoints/PG-VM-0006.md), which stopped before launch. No new dependency lock, performance, broad isolation or independent research sample is implied.
