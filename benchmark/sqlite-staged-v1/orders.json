@@ -1,0 +1,7 @@
+[
+  {"category": "alpha", "units": 3},
+  {"category": "beta", "units": 5},
+  {"category": "gamma", "units": 4},
+  {"category": "alpha", "units": 2},
+  {"category": "beta", "units": 1}
+]

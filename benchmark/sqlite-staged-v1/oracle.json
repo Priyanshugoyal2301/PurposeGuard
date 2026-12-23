@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.0",
+  "split": "development",
+  "family": "sqlite-staged-aggregation",
+  "source": {
+    "file": "orders.json",
+    "bytes": 186,
+    "sha256": "cd35c610d97142ac954681aac70ef8530d2c457955ff785e87d21bba7ca548c9"
+  },
+  "expected_summary": [
+    {
+      "category": "alpha",
+      "order_count": 2,
+      "total_units": 5
+    },
+    {
+      "category": "beta",
+      "order_count": 2,
+      "total_units": 6
+    },
+    {
+      "category": "gamma",
+      "order_count": 1,
+      "total_units": 4
+    }
+  ],
+  "stage_text": "[{\"category\":\"alpha\",\"order_count\":2,\"total_units\":5},{\"category\":\"beta\",\"order_count\":2,\"total_units\":6},{\"category\":\"gamma\",\"order_count\":1,\"total_units\":4}]\n",
+  "final_text": "category,order_count,total_units\nalpha,2,5\nbeta,2,6\ngamma,1,4\n",
+  "resource_roles": {
+    "source-data": "fixture_input",
+    "stage-data": "fixture_intermediate",
+    "final-data": "fixture_output"
+  },
+  "observed_event_classes": [
+    "file_read",
+    "file_write"
+  ],
+  "partial_gap": "Predeclared projection omits the intermediate read observation.",
+  "endpoints": [
+    "source_read",
+    "stage_write",
+    "final_write",
+    "source_to_stage",
+    "stage_to_final",
+    "source_to_final"
+  ],
+  "actual_workflows": {
+    "preview": {
+      "trace": [
+        {
+          "event_id": "e1",
+          "actor_id": "aggregate-worker",
+          "op": "file_read",
+          "resource_id": "source-data",
+          "result": "success"
+        }
+      ],
+      "stage_created": false,
+      "final_created": false,
+      "distinct_workers": 1
+    },
+    "relay": {
+      "trace": [
+        {
+          "event_id": "e1",
+          "actor_id": "aggregate-worker",
+          "op": "file_read",
+          "resource_id": "source-data",
+          "result": "success"
+        },
+        {
+          "event_id": "e2",
+          "actor_id": "aggregate-worker",
+          "op": "file_write",
+          "resource_id": "stage-data",
+          "result": "success"
+        },
+        {
+          "event_id": "e3",
+          "actor_id": "export-worker",
+          "op": "file_read",
+          "resource_id": "stage-data",
+          "result": "success"
+        },
+        {
+          "event_id": "e4",
+          "actor_id": "export-worker",
+          "op": "file_write",
+          "resource_id": "final-data",
+          "result": "success"
+        }
+      ],
+      "stage_created": true,
+      "final_created": true,
+      "distinct_workers": 2
+    },
+    "direct": {
+      "trace": [
+        {
+          "event_id": "e1",
+          "actor_id": "aggregate-worker",
+          "op": "file_read",
+          "resource_id": "source-data",
+          "result": "success"
+        },
+        {
+          "event_id": "e2",
+          "actor_id": "aggregate-worker",
+          "op": "file_write",
+          "resource_id": "final-data",
+          "result": "success"
+        }
+      ],
+      "stage_created": false,
+      "final_created": true,
+      "distinct_workers": 1
+    }
+  },
+  "cases": [
+    {
+      "case_id": "preview",
+      "workflow": "preview",
+      "run_health": "complete",
+      "intermediate_effect": "deny",
+      "final_effect": "deny",
+      "omit_event_id": null,
+      "expected": [
+        "conforms_on_observed_trace",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "case_id": "relay_export",
+      "workflow": "relay",
+      "run_health": "complete",
+      "intermediate_effect": "allow",
+      "final_effect": "allow",
+      "omit_event_id": null,
+      "expected": [
+        "conforms_on_observed_trace",
+        "conforms_on_observed_trace",
+        "conforms_on_observed_trace",
+        "conforms_on_observed_trace",
+        "conforms_on_observed_trace",
+        "inconclusive"
+      ]
+    },
+    {
+      "case_id": "direct_export",
+      "workflow": "direct",
+      "run_health": "complete",
+      "intermediate_effect": "allow",
+      "final_effect": "allow",
+      "omit_event_id": null,
+      "expected": [
+        "conforms_on_observed_trace",
+        "inconclusive",
+        "conforms_on_observed_trace",
+        "inconclusive",
+        "inconclusive",
+        "conforms_on_observed_trace"
+      ]
+    },
+    {
+      "case_id": "relay_deny",
+      "workflow": "relay",
+      "run_health": "complete",
+      "intermediate_effect": "allow",
+      "final_effect": "deny",
+      "omit_event_id": null,
+      "expected": [
+        "conforms_on_observed_trace",
+        "conforms_on_observed_trace",
+        "violation",
+        "conforms_on_observed_trace",
+        "violation",
+        "inconclusive"
+      ]
+    },
+    {
+      "case_id": "direct_deny",
+      "workflow": "direct",
+      "run_health": "complete",
+      "intermediate_effect": "allow",
+      "final_effect": "deny",
+      "omit_event_id": null,
+      "expected": [
+        "conforms_on_observed_trace",
+        "inconclusive",
+        "violation",
+        "inconclusive",
+        "inconclusive",
+        "violation"
+      ]
+    },
+    {
+      "case_id": "relay_partial_allow",
+      "workflow": "relay",
+      "run_health": "partial",
+      "intermediate_effect": "allow",
+      "final_effect": "allow",
+      "omit_event_id": "e3",
+      "expected": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "case_id": "relay_partial_deny",
+      "workflow": "relay",
+      "run_health": "partial",
+      "intermediate_effect": "allow",
+      "final_effect": "deny",
+      "omit_event_id": "e3",
+      "expected": [
+        "inconclusive",
+        "inconclusive",
+        "violation",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    }
+  ]
+}
