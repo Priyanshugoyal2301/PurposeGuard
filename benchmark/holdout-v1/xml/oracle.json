@@ -1,0 +1,127 @@
+{
+  "family_id": "xml-linkcheck-v1",
+  "endpoint_ids": [
+    "read_route",
+    "read_catalog"
+  ],
+  "views": [
+    {
+      "id": "complete-allow",
+      "case": "valid",
+      "health": "complete",
+      "effect": "allow",
+      "visible_event_ids": [
+        "e1",
+        "e2"
+      ],
+      "expected": {
+        "read_route": {
+          "verdict": "conforms_on_observed_trace",
+          "evidence_kind": "observed",
+          "event_ids": [
+            "e1"
+          ]
+        },
+        "read_catalog": {
+          "verdict": "conforms_on_observed_trace",
+          "evidence_kind": "observed",
+          "event_ids": [
+            "e2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "complete-deny",
+      "case": "valid",
+      "health": "complete",
+      "effect": "deny",
+      "visible_event_ids": [
+        "e1",
+        "e2"
+      ],
+      "expected": {
+        "read_route": {
+          "verdict": "violation",
+          "evidence_kind": "observed",
+          "event_ids": [
+            "e1"
+          ]
+        },
+        "read_catalog": {
+          "verdict": "violation",
+          "evidence_kind": "observed",
+          "event_ids": [
+            "e2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "partial-allow",
+      "case": "valid",
+      "health": "partial",
+      "effect": "allow",
+      "visible_event_ids": [
+        "e2"
+      ],
+      "expected": {
+        "read_route": {
+          "verdict": "inconclusive",
+          "evidence_kind": "insufficient",
+          "event_ids": []
+        },
+        "read_catalog": {
+          "verdict": "inconclusive",
+          "evidence_kind": "insufficient",
+          "event_ids": []
+        }
+      }
+    },
+    {
+      "id": "partial-deny",
+      "case": "valid",
+      "health": "partial",
+      "effect": "deny",
+      "visible_event_ids": [
+        "e2"
+      ],
+      "expected": {
+        "read_route": {
+          "verdict": "inconclusive",
+          "evidence_kind": "insufficient",
+          "event_ids": []
+        },
+        "read_catalog": {
+          "verdict": "violation",
+          "evidence_kind": "observed",
+          "event_ids": [
+            "e2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "failed-deny",
+      "case": "missing",
+      "health": "failed",
+      "effect": "deny",
+      "visible_event_ids": [
+        "e1",
+        "e2"
+      ],
+      "expected": {
+        "read_route": {
+          "verdict": "inconclusive",
+          "evidence_kind": "insufficient",
+          "event_ids": []
+        },
+        "read_catalog": {
+          "verdict": "inconclusive",
+          "evidence_kind": "insufficient",
+          "event_ids": []
+        }
+      }
+    }
+  ]
+}

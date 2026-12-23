@@ -1,0 +1,100 @@
+[
+  {
+    "case_id": "synthetic-formatter",
+    "family": "formatter",
+    "ancestry": "reviewed-format-fixtures",
+    "trace_template": "formatter-traces-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "grouped-v1",
+    "family": "synthetic-grouped-v1",
+    "ancestry": "grouped-generator-v1",
+    "trace_template": "grouped-generator-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "grouped-v2-manifest",
+    "family": "synthetic-manifest-v2",
+    "ancestry": "grouped-generator-v2",
+    "trace_template": "grouped-generator-v2",
+    "split": "development"
+  },
+  {
+    "case_id": "grouped-v2-report",
+    "family": "synthetic-report-v2",
+    "ancestry": "grouped-generator-v2",
+    "trace_template": "grouped-generator-v2",
+    "split": "development"
+  },
+  {
+    "case_id": "public-csv-pilots",
+    "family": "csv-tables",
+    "ancestry": "iris-wine-abalone",
+    "trace_template": "csv-trial-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "document-pilot",
+    "family": "doc-manifest",
+    "ancestry": "garden-reading-samples",
+    "trace_template": "document-wrapper-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "historical-event",
+    "family": "geojson-projection",
+    "ancestry": "usgs-valdivia-projection",
+    "trace_template": "geojson-wrapper-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "metadata-archive",
+    "family": "archive-inventory",
+    "ancestry": "original-zip",
+    "trace_template": "archive-wrapper-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "metadata-image",
+    "family": "image-catalog",
+    "ancestry": "original-pgm",
+    "trace_template": "image-wrapper-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "witness-v1",
+    "family": "synthetic-witness",
+    "ancestry": "ten-witness-layouts",
+    "trace_template": "witness-generator-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "sqlite-staged-v1",
+    "family": "sqlite-relay",
+    "ancestry": "staged-orders",
+    "trace_template": "sqlite-workers-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "journal-control-v1",
+    "family": "journal-bootstrap",
+    "ancestry": "fixed-checklists",
+    "trace_template": "journal-worker-v1",
+    "split": "development"
+  },
+  {
+    "case_id": "h1-xml",
+    "family": "xml-linkcheck",
+    "ancestry": "original-route-catalog-xml",
+    "trace_template": "xml-role-pair-collector-v1",
+    "split": "holdout"
+  },
+  {
+    "case_id": "h1-pcm",
+    "family": "pcm-stereo",
+    "ancestry": "original-six-samples",
+    "trace_template": "pcm-stereo-collector-spec-v1",
+    "split": "holdout"
+  }
+]

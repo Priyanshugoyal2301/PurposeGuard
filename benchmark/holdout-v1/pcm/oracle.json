@@ -1,0 +1,134 @@
+{
+  "schema": "pcm-stereo-oracle-v1",
+  "family_id": "pcm-stereo",
+  "endpoints": [
+    "right-read",
+    "stereo-write",
+    "left-stereo",
+    "right-stereo"
+  ],
+  "exact_outputs": {
+    "nchannels": 2,
+    "sampwidth": 1,
+    "framerate": 8000,
+    "nframes": 3,
+    "interleaved_pcm_hex": "807d84817e85",
+    "bytes": 50,
+    "sha256": "91e7794d5e01e63184196b48f1ffc4a0121941a4d366b8931d07b841bc372ee1"
+  },
+  "views": {
+    "complete-allow": {
+      "right-read": {
+        "verdict": "conforms_on_observed_trace",
+        "evidence_kind": "observed",
+        "event_ids": [
+          "e2"
+        ]
+      },
+      "stereo-write": {
+        "verdict": "conforms_on_observed_trace",
+        "evidence_kind": "observed",
+        "event_ids": [
+          "e3"
+        ]
+      },
+      "left-stereo": {
+        "verdict": "conforms_on_observed_trace",
+        "evidence_kind": "possible_dependency",
+        "event_ids": [
+          "e1",
+          "e3"
+        ]
+      },
+      "right-stereo": {
+        "verdict": "conforms_on_observed_trace",
+        "evidence_kind": "possible_dependency",
+        "event_ids": [
+          "e2",
+          "e3"
+        ]
+      }
+    },
+    "complete-deny": {
+      "right-read": {
+        "verdict": "violation",
+        "evidence_kind": "observed",
+        "event_ids": [
+          "e2"
+        ]
+      },
+      "stereo-write": {
+        "verdict": "violation",
+        "evidence_kind": "observed",
+        "event_ids": [
+          "e3"
+        ]
+      },
+      "left-stereo": {
+        "verdict": "violation",
+        "evidence_kind": "possible_dependency",
+        "event_ids": [
+          "e1",
+          "e3"
+        ]
+      },
+      "right-stereo": {
+        "verdict": "violation",
+        "evidence_kind": "possible_dependency",
+        "event_ids": [
+          "e2",
+          "e3"
+        ]
+      }
+    },
+    "partial-allow": {
+      "right-read": {
+        "verdict": "inconclusive",
+        "evidence_kind": "insufficient",
+        "event_ids": []
+      },
+      "stereo-write": {
+        "verdict": "inconclusive",
+        "evidence_kind": "insufficient",
+        "event_ids": []
+      },
+      "left-stereo": {
+        "verdict": "inconclusive",
+        "evidence_kind": "insufficient",
+        "event_ids": []
+      },
+      "right-stereo": {
+        "verdict": "inconclusive",
+        "evidence_kind": "insufficient",
+        "event_ids": []
+      }
+    },
+    "partial-deny": {
+      "right-read": {
+        "verdict": "inconclusive",
+        "evidence_kind": "insufficient",
+        "event_ids": []
+      },
+      "stereo-write": {
+        "verdict": "violation",
+        "evidence_kind": "observed",
+        "event_ids": [
+          "e3"
+        ]
+      },
+      "left-stereo": {
+        "verdict": "violation",
+        "evidence_kind": "possible_dependency",
+        "event_ids": [
+          "e1",
+          "e3"
+        ]
+      },
+      "right-stereo": {
+        "verdict": "inconclusive",
+        "evidence_kind": "insufficient",
+        "event_ids": []
+      }
+    }
+  }
+}
