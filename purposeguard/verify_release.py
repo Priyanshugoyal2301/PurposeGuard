@@ -13,6 +13,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MAX_OUTPUT = 2 * 1024 * 1024
 TIMEOUT = 180
+UNIT_SUITE_TIMEOUT = 600
+UNIT_SUITE_ARGS = ("unittest", "discover", "-s", "tests", "-q")
 IDENTITY = "benchmark/identity-v1/"
 
 
@@ -21,10 +23,12 @@ def _invoke(args, scratch):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "HOME", "USERPROFILE")
            if key in os.environ}
     env.update(TEMP=scratch, TMP=scratch, TMPDIR=scratch)
+    # Full Windows discovery can exceed the fixed smoke-check deadline.
+    timeout = UNIT_SUITE_TIMEOUT if args == UNIT_SUITE_ARGS else TIMEOUT
     with tempfile.TemporaryFile(dir=scratch) as capture:
         child = subprocess.run([sys.executable, "-E", "-B", "-m", *args],
                                cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                               stdout=capture, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+                               stdout=capture, stderr=subprocess.STDOUT, timeout=timeout)
         capture.seek(0)
         data = capture.read(MAX_OUTPUT + 1)
     if len(data) > MAX_OUTPUT:
@@ -127,7 +131,7 @@ def _guided_report(text, completed):
 
 def _checks(smoke_only):
     if not smoke_only:
-        yield "unit_suite", ("unittest", "discover", "-s", "tests", "-q"), 0, lambda text: (bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text))
+        yield "unit_suite", UNIT_SUITE_ARGS, 0, lambda text: (bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text))
                        and text.rstrip().endswith("\nOK"))
     yield "replay", ("purposeguard.replay", "--contract", "fixtures/synthetic/contracts/preview.json",
                      "--manifest", "fixtures/synthetic/manifests/preview.json",

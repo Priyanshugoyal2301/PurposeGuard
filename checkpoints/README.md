@@ -26,3 +26,5 @@ PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in p
 [Bounded fixed local resource probe](PG-VM-0004.md): independently reviewed and development-tested on ordinary cloud Linux; target Windows and actual disposable guest qualification remain open.
 
 [Bounded offline receipt validation and qualification plan](PG-VM-0005.md): validates the fixed probe's receipt without authenticating source or authorizing execution; ordinary Linux 135 unit tests, target Windows and guest pending.
+
+[Bounded full-suite verification deadline](PG-VERIFY-0002.md): exact unit-suite-only timeout corrected; full Windows and Linux offline checks passed; actual guest pending.

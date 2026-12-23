@@ -1,8 +1,9 @@
 import json
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from purposeguard.verify_release import _checks, _dashboard, verify
+from purposeguard.verify_release import _checks, _dashboard, _invoke, verify
 
 
 class VerifyReleaseTests(unittest.TestCase):
@@ -18,6 +19,19 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertIn("guided_blocked", names)
         self.assertIn("guided_html_preview", names)
         self.assertIn("guided_html_blocked", names)
+
+    @patch("purposeguard.verify_release.subprocess.run")
+    def test_only_exact_unit_discovery_gets_extended_timeout(self, run):
+        checks = list(_checks(False))
+        unit_args = ("unittest", "discover", "-s", "tests", "-q")
+        self.assertEqual(checks[0][1], unit_args)
+        with tempfile.TemporaryDirectory() as scratch:
+            _invoke(unit_args, scratch)
+            self.assertEqual(run.call_args.kwargs["timeout"], 600)
+            for args in [row[1] for row in checks[1:]] + [unit_args[:-1]]:
+                with self.subTest(args=args):
+                    _invoke(args, scratch)
+                    self.assertEqual(run.call_args.kwargs["timeout"], 180)
 
     @patch("purposeguard.verify_release._checks")
     @patch("purposeguard.verify_release._invoke")
