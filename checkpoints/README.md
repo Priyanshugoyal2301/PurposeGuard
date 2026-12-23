@@ -35,4 +35,4 @@ PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in p
 
 [Fixed file-size negative control](PG-VM-0008.md): observed one bounded write denial at the exact 4,096-byte file limit on ordinary non-root Linux and a fresh disposable Debian guest, with exact file verification, manually matched receipt and verified teardown. Focused 11/11 and full 18/18 fixed gates passed on Windows and ordinary Linux. Other resource enforcement and broader qualification remain open.
 
-[Staged SQLite development workload and comparison](PG-REAL-0006.md): three actual one-/two-worker executions, four replays, 42/42 verdicts and evidence for both methods on ordinary Linux. 12/12 focused tests and 18/18 full fixed gates passed; Windows verification pending. No independent holdout or PG-0006/0007 closure.
+[Staged SQLite development workload and comparison](PG-REAL-0006.md): three actual one-/two-worker executions, four replays, 42/42 verdicts and evidence for both methods in separate actual Linux and Windows runs. Both platforms passed 12/12 focused tests and 18/18 full fixed gates. No independent holdout or PG-0006/0007 closure.
