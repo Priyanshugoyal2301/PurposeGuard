@@ -38,3 +38,7 @@ PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in p
 [Staged SQLite development workload and comparison](PG-REAL-0006.md): three actual one-/two-worker executions, four replays, 42/42 verdicts and evidence for both methods in separate actual Linux and Windows runs. Both platforms passed 12/12 focused tests and 18/18 full fixed gates. No independent holdout or PG-0006/0007 closure.
 
 [Journal fixed-output control](PG-REAL-0007.md): two actual executions and three replays, identical output under different inputs, 25/25 verdicts and evidence for both methods on ordinary cloud Linux. Not independent holdout or system-wide validation.
+
+[XML/PCM holdout preregistration](PG-EVAL-0004.md): two source families, 26
+independently checked expected cells, and explicit known overlap with old
+operation shapes. This is a freeze, not a held-out detection result.

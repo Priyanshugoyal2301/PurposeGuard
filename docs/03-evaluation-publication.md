@@ -28,3 +28,10 @@ Use only the development set for tuning. Ground-truth marks, content checks and 
 Minor: offline two-pair demo, four variants, explicit uncertainty and reproducible reports. Major: controlled capture, frozen holdout and documented coverage and overhead. Release candidate: versioned synthetic fixtures, licenses, frozen manifests, environment pins, exact reproduction commands and seeds, raw result tables, and a mapping of claims to evidence. Paper outline: motivation, prior art, model/evidence semantics, experimental methods, results, limitations, reproducibility artifact. Discuss workload coverage, curated fixtures, manual policy effort, incomplete telemetry and sample size. Pick a venue after results and separately approve release or submission.
 
 If B2 matches PurposeGuard, report no observed detection advantage. If reviewer time, accuracy or policy effort improves, report only the measured effect in its tested setting. If neither changes, the benchmark and observation limits can be the contribution; do not promise acceptance or claim a solved market gap.
+
+The [H1 XML/PCM preregistration](../benchmark/holdout-v1/PROTOCOL.md) freezes
+two new project-authored task families, source ancestry, predictive inputs,
+independently checked labels and co-primary metrics before scoring. It
+holds out their source lineage, not their coarse operation order. See the
+[static qualification record](../checkpoints/PG-EVAL-0004.md) for which
+checks actually ran.
