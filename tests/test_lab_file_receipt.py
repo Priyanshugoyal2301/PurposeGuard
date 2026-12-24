@@ -53,6 +53,17 @@ class FileReceiptTests(unittest.TestCase):
         self.assertEqual(result["receipt_reason"], "expected_denial_observed")
         self.assertEqual(result, reader.validate_receipt(data))
 
+    def test_claimed_fixture_io_requires_a_spare_file_descriptor(self):
+        for limit in (3, 4):
+            for outcome, reason in (("expected_efbig", "expected_denial_observed"),
+                                    ("initial_write_incomplete", "local_checks_incomplete")):
+                with self.subTest(limit=limit, outcome=outcome):
+                    c = child(outcome=outcome, verified=True if outcome == "expected_efbig" else None,
+                              limits=dict(LIMITS, open_files=limit))
+                    expected = "valid_for_review_only" if outcome == "expected_efbig" else "valid_not_ready"
+                    self.assert_result(wire(producer._receipt(reason, c)),
+                                       expected if limit == 4 else "invalid_receipt")
+
     def test_preflight_states_cannot_include_trial_evidence(self):
         for reason in ("unsupported_platform", "unsupported_arguments", "nonroot_required"):
             self.assert_result(wire(producer._receipt(reason)), "valid_not_ready")

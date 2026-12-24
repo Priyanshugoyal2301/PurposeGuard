@@ -40,6 +40,10 @@ def _consistent(receipt):
     else:
         # Reuse the producer's pure v1 child-field parser, not its execution code.
         _parse_child(_canonical({"outcome": outcome, "effective_rlimits": limits}))
+        # A readback-bearing child result follows opening the fixture with
+        # stdin, stdout and stderr occupied; an fd limit of 3 cannot fit it.
+        if limits is not None and limits["open_files"] < 4:
+            return False
         if outcome == "expected_efbig":
             if type(verified) is not bool:
                 return False

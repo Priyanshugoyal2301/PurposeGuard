@@ -47,6 +47,12 @@ def _child_consistent(child):
         for key, value in limits.items()
     )):
         return False
+    if limits is not None:
+        # The fixed child opens the fixture with fds 0-2 occupied, then prints
+        # these JSON readbacks to a fresh regular file under the same bounds.
+        child_bytes = len(json.dumps({"effective_rlimits": limits}, sort_keys=True).encode("ascii"))
+        if limits["open_files"] < 4 or limits["file_size_bytes"] < child_bytes:
+            return False
     if state == "completed":
         return (cleanup in CLEANUPS and limits is not None and trip is True
                 and type(size) is int and size == len(FIXTURE) and size <= limits["file_size_bytes"])
