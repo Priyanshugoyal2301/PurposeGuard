@@ -142,7 +142,7 @@ Six findings conformed and nine violated their scoped rules. Decision coverage w
 
 ## 6. Product demonstration
 
-The [offline comparison dashboard](../demo/PurposeGuard-Comparison-Dashboard.html) places an actual benign preview beside an allowed actual export and the policy-only deny replay of that export. It displays coverage, rule results, evidence IDs and uncertainty without live services. The guided demo takes a declared choice through the compiled contract to a fixed reviewed image workload and actual prototype replay. An allowed preview creates no output; an allowed export writes only private temporary metadata; denied required operations and unresolved review do not invoke the fixture or replay. A blocked or incomplete JSON status can have exit 0 because it is a diagnostic, not authorization.
+The [offline comparison dashboard](../demo/PurposeGuard-Comparison-Dashboard.html) shows one actual allowed benign export and two replays of that execution: one under a deny rule and one with an incomplete trace under the original allow rule. It displays coverage, rule results, evidence IDs and uncertainty without live services. The guided demo takes a declared choice through the compiled contract to a fixed reviewed image workload and actual prototype replay. An allowed preview creates no output; an allowed export writes only private temporary metadata; denied required operations and unresolved review do not invoke the fixture or replay. A blocked or incomplete JSON status can have exit 0 because it is a diagnostic, not authorization.
 
 ```shell
 python -B -m purposeguard.review_demo --task preview --read allow --write deny --reviewed

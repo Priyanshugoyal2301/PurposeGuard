@@ -16,7 +16,7 @@ Open the [offline comparison dashboard](../demo/PurposeGuard-Comparison-Dashboar
 python -B -m purposeguard compare --walkthrough --out walkthrough.html
 ```
 
-Use the actual export and its policy-only replay:
+Use the actual export and its two replays: a deny policy on the same events, and a missing-write projection under the original allow policy. The saved comparison does not run a separate preview.
 
 1. **Contract:** The reviewer names the workflow, the roles of the files and which operations are allowed or denied.
 2. **Capture:** A reviewed Python fixture performs the export. The recorder gives completed operations ordered event IDs. A separate diagnostic observer can see an attempted file open; an attempt alone is not a successful read.
