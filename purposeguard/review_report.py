@@ -4,6 +4,7 @@ from html import escape
 from pathlib import Path
 import sys
 
+from purposeguard.cli_options import StoreOnce
 from purposeguard.purpose_intake import _review_parser
 from purposeguard.render import HEAD, render_report
 from purposeguard.replay import InputError, _local
@@ -65,7 +66,7 @@ def render_review(outcome):
 
 def main(argv=None):
     parser = _review_parser(__doc__)
-    parser.add_argument("--out", type=Path, help="create a new local HTML file; otherwise write to stdout")
+    parser.add_argument("--out", type=Path, action=StoreOnce, help="create a new local HTML file; otherwise write to stdout")
     args = parser.parse_args(argv)
     try:
         target = _local(args.out) if args.out is not None else None

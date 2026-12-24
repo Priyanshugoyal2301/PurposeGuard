@@ -4,6 +4,7 @@ from html import escape
 from pathlib import Path
 import sys
 
+from purposeguard.cli_options import StoreOnce
 from purposeguard.metadata_benchmark import evaluate
 from purposeguard.render import EVIDENCE, HEAD, HEALTH
 from purposeguard.replay import _local
@@ -200,7 +201,7 @@ class _DashboardParser(argparse.ArgumentParser):
 
 def main():
     parser = _DashboardParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--out", type=Path, help="create a new local HTML file; otherwise print to stdout")
+    parser.add_argument("--out", type=Path, action=StoreOnce, help="create a new local HTML file; otherwise print to stdout")
     parser.add_argument("--walkthrough", action="store_true",
                         help="show the reviewed export, two replay views and the separate H1 result")
     args = parser.parse_args()

@@ -45,7 +45,7 @@ Exit 0 means the report was produced, not that the dependency passed. Exit 2 mea
 
 Run the synthetic smoke benchmark with `python -B -m purposeguard.benchmark`. This is not a held-out research evaluation.
 
-Use the public `python -m purposeguard replay` command for redacted argument errors. The historical `python -m purposeguard.replay` module is retained unchanged for the frozen H1 evaluation; its parser can echo an invalid argument to stderr. Do not pass private values to that legacy entry point.
+Use the public `python -m purposeguard replay` command for redacted argument errors and rejection of repeated single-value options. The historical `python -m purposeguard.replay` module is retained unchanged for the frozen H1 evaluation; its parser can echo an invalid argument to stderr and uses the last value if a selector is repeated. Do not pass private values to that legacy entry point.
 
 Add `--format html --out report.html` to the replay command for a standalone browser report. The output is local and contains no scripts or external assets. Open the generated file in a browser; its coverage and findings describe only the supplied trace.
 

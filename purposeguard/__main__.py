@@ -79,6 +79,18 @@ def main(argv=None):
     if command not in COMMANDS:
         print("Unknown PurposeGuard command. Run 'python -m purposeguard --help'.", file=sys.stderr)
         return 2
+    if command == "replay":
+        # The historical H1 module is byte-frozen. Validate single selections
+        # at the supported CLI boundary without changing the evaluator.
+        singleton = {"--contract", "--manifest", "--trace", "--format", "--out"}
+        seen = set()
+        for arg in tail:
+            option = arg.partition("=")[0]
+            if option in singleton:
+                if option in seen:
+                    print("Invalid replay options. Use each selector once.", file=sys.stderr)
+                    return 2
+                seen.add(option)
     if command == "observer" and any(arg.split("=", 1)[0] == "--worker" for arg in tail):
         print("Invalid observer options. Run 'python -m purposeguard observer --help'.", file=sys.stderr)
         return 2

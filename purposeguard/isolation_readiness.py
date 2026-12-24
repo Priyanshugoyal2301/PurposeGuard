@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from purposeguard.cli_options import StoreOnce
 from purposeguard.replay import InputError, _decode, _input
 
 
@@ -134,7 +135,7 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv=None):
     parser = _Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--record", type=Path, required=True)
+    parser.add_argument("--record", type=Path, required=True, action=StoreOnce)
     try:
         args = parser.parse_args(argv)
         result = review(_read_record(args.record))

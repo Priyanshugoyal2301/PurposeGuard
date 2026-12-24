@@ -50,3 +50,35 @@ class DecisionOptionTests(unittest.TestCase):
                                  "--format", marker], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertNotIn(marker, result.stdout + result.stderr)
+
+    def test_public_replay_rejects_each_repeated_selector_before_replay(self):
+        options = ["--contract=one", "--manifest=facts", "--trace=trace", "--format=json", "--out=dest"]
+        for name, other in (("--contract", "two"), ("--manifest", "other"), ("--trace", "other"),
+                            ("--format", "html"), ("--out", "other"), ("--contract", "one")):
+            for argv in ([name, other, *options], [*options, name, other]):
+                with self.subTest(name=name, argv=argv), patch("purposeguard.replay.replay") as run, \
+                     redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+                    self.assertEqual(main(["replay", *argv]), 2)
+                    self.assertEqual(out.getvalue(), "")
+                    run.assert_not_called()
+
+    def test_repeated_dashboard_destination_creates_neither_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / x for x in ("first.html", "second.html")]
+            for command, extra in (("compare", []), ("report", ["--task=preview"])):
+                for first, second in (paths, paths[::-1], paths[:1] * 2):
+                    with self.subTest(command=command, paths=(first, second)), \
+                         redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+                        self.assertEqual(main([command, *extra, "--out", str(first), f"--out={second}"]), 2)
+                        self.assertEqual(out.getvalue(), "")
+                        self.assertFalse(any(p.exists() for p in paths))
+
+    def test_repeated_readiness_record_cannot_upgrade_evidence(self):
+        for a, b in (("complete", "failed"), ("failed", "complete"), ("complete", "complete")):
+            with self.subTest(a=a, b=b), patch("purposeguard.isolation_readiness._read_record") as read, \
+                 redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+                self.assertEqual(main(["readiness", "--record", a, f"--record={b}"]), 2)
+                result = json.loads(out.getvalue())
+                self.assertEqual(result["status"], "not_ready")
+                self.assertIs(result["launch_authorized"], False)
+                read.assert_not_called()
