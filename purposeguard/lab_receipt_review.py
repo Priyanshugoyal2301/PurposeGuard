@@ -7,8 +7,11 @@ Matching does not establish who supplied either record, when, or from which run.
 import json
 import sys
 
-from purposeguard import lab_file_receipt, lab_receipt
+from purposeguard import lab_fd_receipt, lab_file_receipt, lab_receipt
 from purposeguard.lab_probe import _canonical, _nonfinite, _unique_pairs
+
+VALIDATORS = {"round_trip": lab_receipt, "file_size_limit": lab_file_receipt,
+              "file_descriptor_limit": lab_fd_receipt}
 
 MAX_RECORD_BYTES = 512
 MAX_RECEIPT_BYTES = 4096
@@ -40,15 +43,14 @@ def compare_receipt(receipt_bytes, record_bytes):
     if (not isinstance(record, dict)
             or record.keys() != {"schema_version", "trial", "expected_receipt_sha256"}
             or record["schema_version"] != "1.0"
-            or record["trial"] not in ("round_trip", "file_size_limit")
+            or not isinstance(record["trial"], str) or record["trial"] not in VALIDATORS
             or not isinstance(record["expected_receipt_sha256"], str)
             or lab_receipt.DIGEST.fullmatch(record["expected_receipt_sha256"]) is None):
         return _result("invalid_record")
     if type(receipt_bytes) is not bytes or not 0 < len(receipt_bytes) <= MAX_RECEIPT_BYTES:
         return _result("invalid_receipt")
 
-    validator = lab_receipt if record["trial"] == "round_trip" else lab_file_receipt
-    checked = validator.validate_receipt(receipt_bytes)
+    checked = VALIDATORS[record["trial"]].validate_receipt(receipt_bytes)
     if checked["status"] not in ("valid_for_review_only", "valid_not_ready"):
         return _result("invalid_receipt")
     if checked["receipt_sha256"] != record["expected_receipt_sha256"]:

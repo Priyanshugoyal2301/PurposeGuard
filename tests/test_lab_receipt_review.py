@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from purposeguard import lab_file_limit, lab_probe, lab_receipt_review as review
+from purposeguard import lab_fd_limit, lab_file_limit, lab_probe, lab_receipt_review as review
 
 
 def _json(value):
@@ -34,6 +34,15 @@ def _negative():
     return _pair(lab_file_limit._receipt("expected_denial_observed", child), "file_size_limit")
 
 
+def _descriptor():
+    # An inert reported outcome. Do not launch a child to exercise review routing.
+    child = dict(outcome="expected_emfile_and_recovery",
+                 effective_rlimits=dict(open_files=8, cpu_seconds=2, address_space_bytes=134217728,
+                                        file_size_bytes=4096),
+                 parent_fixture_verified=True, cleanup="scratch_path_absent")
+    return _pair(lab_fd_limit._receipt("expected_denial_observed", child), "file_descriptor_limit")
+
+
 class ReviewTests(unittest.TestCase):
     def check_result(self, outcome, status):
         self.assertEqual(outcome["status"], status)
@@ -44,17 +53,28 @@ class ReviewTests(unittest.TestCase):
         self.assertNotIn("receipt_sha256", outcome)
         self.assertIn("different runs can match", outcome["scope"])
 
-    def test_both_known_formats_match_without_observation_or_execution(self):
+    def test_all_known_formats_match_without_observation_or_execution(self):
         with patch.object(lab_probe, "probe", side_effect=AssertionError), patch.object(
-                lab_file_limit, "probe", side_effect=AssertionError):
-            for record, receipt in (_positive(), _negative()):
+                lab_file_limit, "probe", side_effect=AssertionError), patch.object(
+                lab_fd_limit, "probe", side_effect=AssertionError):
+            for record, receipt in (_positive(), _negative(), _descriptor()):
                 self.check_result(review.compare_receipt(receipt, record), "matches_record_for_review_only")
                 self.assertEqual(review.compare_receipt(receipt, record),
                                  review.compare_receipt(receipt + b" ", record))
 
+    def test_rejects_all_cross_trial_substitutions_even_when_supplied_digest_matches(self):
+        for record, receipt in (_positive(), _negative(), _descriptor()):
+            actual = json.loads(record)
+            for trial in ("round_trip", "file_size_limit", "file_descriptor_limit"):
+                if trial != actual["trial"]:
+                    with self.subTest(source=actual["trial"], selected=trial):
+                        self.check_result(review.compare_receipt(receipt, _json(dict(actual, trial=trial))),
+                                          "invalid_receipt")
+
     def test_not_ready_is_not_promoted(self):
         for record, receipt in (_pair(lab_probe._receipt("unsupported_platform"), "round_trip"),
-                                _pair(lab_file_limit._receipt("nonroot_required"), "file_size_limit")):
+                                _pair(lab_file_limit._receipt("nonroot_required"), "file_size_limit"),
+                                _pair(lab_fd_limit._receipt("nonroot_required"), "file_descriptor_limit")):
             self.check_result(review.compare_receipt(receipt, record), "matches_record_not_ready")
 
     def test_existing_digest_or_correctly_rechecksummed_other_data_does_not_substitute(self):
@@ -93,10 +113,12 @@ class ReviewTests(unittest.TestCase):
     def test_real_two_line_stdin_cli_and_redaction(self):
         record, receipt = _negative()
         nr_record, nr_receipt = _pair(lab_probe._receipt("unsupported_platform"), "round_trip")
+        fd_record, fd_receipt = _descriptor()
         wrong_digest = _json(dict(json.loads(record), expected_receipt_sha256="0"*64))
         for raw, args, status, exit_code in (
             (record+b"\r\n"+receipt+b"\r\n", [], "matches_record_for_review_only", 0),
             (nr_record+b"\n"+nr_receipt, [], "matches_record_not_ready", 1),
+            (fd_record+b"\n"+fd_receipt, [], "matches_record_for_review_only", 0),
             (wrong_digest+b"\n"+receipt, [], "checksum_mismatch", 1),
             (record+b"\n"+receipt+b"\n\n", [], "invalid_input", 2),
             (b"private-value", [], "invalid_input", 2),
