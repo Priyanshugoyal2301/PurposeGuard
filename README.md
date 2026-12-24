@@ -3,6 +3,16 @@
 
 PurposeGuard is a defensive research prototype for checking whether a Python component's observed behavior conforms to a developer-declared task. It should help a reviewer see the relevant rule, evidence and uncertainty before deciding whether to integrate the component. A scoped finding does not establish that a package is safe or malicious.
 
+## Start with one export
+
+From the repository root, using Python and the pinned development requirement, run:
+
+```shell
+python -B -m purposeguard compare --walkthrough --out walkthrough.html
+```
+
+Open the new file in your browser, or open the [checked-in walkthrough](demo/PurposeGuard-Comparison-Dashboard.html) without running Python. The command creates a **new** file and refuses to replace one. One fixed benign image export actually runs. With the recorded write allowed, the output rule conforms on this trace. Replay the **same event** under deny and it violates the rule. Keep the allow rule but withhold the write observation in a partial replay and the answer is **inconclusive**, not a pass. The research panel quotes a separate, previously frozen comparison; this command does not rerun it. See the [demonstration guide](docs/13-demo-walkthrough.md) and the [walkthrough verification record](checkpoints/PG-DEMO-0002.md).
+
 ## Verified status (December 23, 2026)
 
 - **18/18 fixed offline verification checks** passed on Windows and ordinary development Linux at [2f672d1](https://github.com/Priyanshugoyal2301/PurposeGuard/commit/2f672d12725f757e76bede6ec7452732d23dbe58). The separate Windows unit run logged **135/135** before one timeout regression was added; the corrected full gate includes the unit suite. [Exact verification record](checkpoints/PG-VERIFY-0002.md).
@@ -45,7 +55,7 @@ Run `python -B -m purposeguard.journal_benchmark` for a [fixed-output journal co
 
 ## Demonstration and thesis evidence
 
-- Open [the generated offline comparison dashboard](demo/PurposeGuard-Comparison-Dashboard.html) in a browser. It shows an actual benign image preview, an allowed export, and a policy-only replay of the same export under deny. It does not certify software safety. To regenerate to a new file, use `python -B -m purposeguard.compare_dashboard --out comparison.html`.
+- For the earlier three-case dashboard (actual preview, actual export and policy-only replay), run `python -B -m purposeguard compare --out comparison.html`. The optional `--walkthrough` edition above instead follows a single export through two replays; neither mode certifies safety.
 - [Explicit purpose intake](checkpoints/PG-PURPOSE-0001.md): choose the reviewed task and direct read/write effects; unknown or unreviewed choices do not compile a contract.
 - [Version-aware assessment identity](checkpoints/PG-ID-0001.md): changed bytes or unknown dependency identity require reassessment; matching declared scope is not authentication or a safety verdict.
 - [Controlled observer](checkpoints/PG-OBS-0001.md) and [Linux check](checkpoints/PG-OBS-0001-LINUX.md): diagnostic open attempts remain separate from completed wrapper observations.

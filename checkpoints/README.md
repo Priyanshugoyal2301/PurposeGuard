@@ -44,3 +44,5 @@ independently checked expected cells, and explicit known overlap with old
 operation shapes. This is a freeze, not a held-out detection result.
 
 [Measured H1 held-out comparison](PG-EVAL-0005.md): two new source families, 26/26 exact for both methods. New source lineage, not unseen operation order; Linux verified, Windows pending.
+
+[One-export evidence walkthrough](PG-DEMO-0002.md): a fixed benign Linux demonstration, its two replay-only views, and a local artifact parity check. The separately quoted H1 results are not additional executions.
