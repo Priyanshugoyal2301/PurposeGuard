@@ -22,6 +22,16 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertIn("guided_html_preview", names)
         self.assertIn("guided_html_blocked", names)
 
+    def test_audit_cost_gate_uses_only_untimed_correctness_mode(self):
+        for smoke_only in (False, True):
+            calls = [row for row in _checks(smoke_only) if row[1][0] == "purposeguard.audit_overhead"]
+            self.assertEqual(len(calls), 1)
+            name, args, code, validate = calls[0]
+            self.assertEqual((name, args, code), ("audit_cost_check_only", ("purposeguard.audit_overhead", "--check-only"), 0))
+            self.assertTrue(validate('{"status":"functional_checks_passed","timed":false}'))
+            self.assertFalse(validate('{"status":"functional_checks_passed","timed":true}'))
+            self.assertFalse(validate('{"status":"failed","timed":false}'))
+
     @patch("purposeguard.verify_release.subprocess.run")
     def test_only_exact_unit_discovery_gets_extended_timeout(self, run):
         checks = list(_checks(False))

@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Paired audit-cost pilot](checkpoints/PG-PERF-0001.md): preview and export of one pinned 17-byte image, with/without application observations, file-based replay and report rendering. Timing is separate from normal release checks; Windows and broad overhead claims remain outside this pilot.
 - [Independent hard-test gate](checkpoints/PG-QA-0001.md): ambiguous review/identity/readiness selectors, public replay inputs and output destinations now fail closed. The recommended replay CLI redacts invalid arguments; its frozen legacy module still may echo them. Windows verification remains pending.
 - [Fixed lab receipt review](checkpoints/PG-VM-0009.md): the host checks both receipt types and compares a separate expected digest. A not-ready result remains not ready; identical checksums cannot distinguish runs. No new VM run, authenticated export, or launch permission. On ordinary Linux, 216 unit tests and all 19 fixed release checks passed. Windows verification for this checkpoint is pending.
 - [One-export evidence walkthrough](checkpoints/PG-DEMO-0002.md): the single-run demo follows one recorded write through a policy-only replay and a missing-write replay. Linux passed 201 unit tests and all 19 fixed release checks. It does not run the H1 primary comparison. Windows verification for this walkthrough is pending.

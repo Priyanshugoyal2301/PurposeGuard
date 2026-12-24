@@ -48,3 +48,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [One-export evidence walkthrough](PG-DEMO-0002.md): a fixed benign Linux demonstration, its two replay-only views, and a local artifact parity check. The separately quoted H1 results are not additional executions.
 
 [Independent final-candidate hard testing](PG-QA-0001.md): fixes for ambiguous review, identity, readiness, replay and output options; the legacy replay diagnostic limitation is documented separately.
+
+[Paired offline audit-cost pilot](PG-PERF-0001.md): the fixed release check validates audit and baseline functionality only; measurements follow a separate frozen schedule.

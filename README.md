@@ -55,6 +55,8 @@ Run the frozen staged SQLite comparison with `python -B -m purposeguard.sqlite_s
 
 Run `python -B -m purposeguard.journal_benchmark` for a [fixed-output journal control](checkpoints/PG-REAL-0007.md): two different checklists produce identical journal bytes, even though their reads precede an append. The report marks that link as possible, not proven.
 
+To check the same small image task with and without PurposeGuard, run `python -B -m purposeguard.audit_overhead --check-only`. Preview must leave no catalog file; both export paths must produce the expected catalog. The audited path also checks the observed operations and renders the evidence report. This command does **not** collect timings; see the [paired cost protocol](benchmark/overhead-v1/PROTOCOL.md) for what is measured separately.
+
 ## Demonstration and thesis evidence
 
 - For the earlier three-case dashboard (actual preview, actual export and policy-only replay), run `python -B -m purposeguard compare --out comparison.html`. The optional `--walkthrough` edition above instead follows a single export through two replays; neither mode certifies safety.

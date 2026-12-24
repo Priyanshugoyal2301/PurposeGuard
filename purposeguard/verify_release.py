@@ -164,6 +164,10 @@ def _checks(smoke_only):
     yield ("grouped_v2", ("purposeguard.grouped_benchmark", "--corpus", "grouped-v2"),
            0, lambda text: _grouped(json.loads(text)))
     yield "metadata", ("purposeguard.metadata_benchmark",), 0, lambda text: _metadata(json.loads(text))
+    # Exercise both arms without starting the separately scheduled timing experiment.
+    yield "audit_cost_check_only", ("purposeguard.audit_overhead", "--check-only"), 0, lambda text: (
+        (report := json.loads(text))["status"] == "functional_checks_passed" and report["timed"] is False
+    )
     yield "witness_score_only", ("purposeguard.witness_benchmark", "--score-only"), 0, lambda text: (
         (report := json.loads(text))["timed"] is False and report["failures"] == []
         and isinstance(report["cases"], list) and len(report["cases"]) == 10
