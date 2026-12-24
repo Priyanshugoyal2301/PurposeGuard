@@ -47,7 +47,9 @@ class TimeoutReceiptTests(unittest.TestCase):
         self.assertEqual(r["control"], "fixed_sleeping_child_timeout")
         self.assertEqual(r["configured_local_bounds"], {
             "parent_wall_timeout_seconds": 1, "child_sleep_seconds": 3, "parent_reap_timeout_seconds": 2,
-            "requested_child_rlimits": LIMITS, "parent_capture_parse_bytes": 1024})
+            "requested_child_rlimits": LIMITS, "parent_capture_parse_bytes": 1024,
+            "parent_ready_timeout_seconds": 1, "parent_ready_max_checks": 21,
+            "parent_ready_poll_interval_ms": 50})
         data = wire(r)
         with patch.object(producer, "probe", side_effect=AssertionError("never run a probe")):
             result = self.check(data, "valid_for_review_only")
@@ -84,6 +86,30 @@ class TimeoutReceiptTests(unittest.TestCase):
         from purposeguard import lab_fd_limit, lab_file_limit, lab_probe
         for other in (lab_fd_limit, lab_file_limit, lab_probe):
             self.check(wire(other._receipt("unsupported_platform")), "invalid_receipt")
+
+    def test_readiness_and_wait_bounds_are_mandatory_exact_in_all_states(self):
+        for r in (claim(), claim(PARTIAL, "invalid_capture", None),
+                  producer._receipt("nonroot_required")):
+            fields = {
+                "parent_ready_timeout_seconds": 1, "parent_ready_max_checks": 21,
+                "parent_ready_poll_interval_ms": 50, "parent_wall_timeout_seconds": 1,
+                "parent_reap_timeout_seconds": 2, "child_sleep_seconds": 3,
+            }
+            for name, exact in fields.items():
+                bounds = r["configured_local_bounds"]
+                with self.subTest(reason=r["reason"], field=name):
+                    self.assertEqual(bounds[name], exact)
+                    del bounds[name]
+                    self.check(wire(r), "invalid_receipt")
+                    for wrong in (exact + 1, str(exact), True, None):
+                        bounds[name] = wrong
+                        self.check(wire(r), "invalid_receipt")
+                    bounds[name] = exact
+            # An old receipt lacking the entire readiness gate is not v1 evidence.
+            for name in ("parent_ready_timeout_seconds", "parent_ready_max_checks",
+                         "parent_ready_poll_interval_ms"):
+                del r["configured_local_bounds"][name]
+            self.check(wire(r), "invalid_receipt")
 
     def test_effective_limits_exact_no_type_coercion(self):
         for key, cap in LIMITS.items():

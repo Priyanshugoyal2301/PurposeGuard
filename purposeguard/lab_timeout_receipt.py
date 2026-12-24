@@ -33,8 +33,9 @@ def _consistent(receipt):
     outcome, cleanup = child["outcome"], child["cleanup"]
     if cleanup not in _CLEANUPS and not (cleanup == "not_started" and outcome == "local_trial_failed"):
         return False
-    # The producer's one success enum reports ALL of: READY only (no completion),
-    # timeout, and SIGKILL/reap of the exact child. We did not observe those events.
+    # The producer's success enum reports READY observed before the deadline
+    # wait, then timeout, SIGKILL/reap of the exact child and READY-only final
+    # capture (no completion). The offline reader did not observe those events.
     if outcome == _SUCCESS:
         if _canonical(child["effective_rlimits"]) != _canonical(_LIMITS):
             return False
