@@ -13,4 +13,4 @@ PurposeGuard is a defensive, audit-only research prototype. Preserve the submitt
 Read [Quality and security gates](docs/07-quality-and-security-gates.md) before any implementation. Keep the change minimal and do not lock the checkpoint until applicable build, tests and defensive checks are recorded as passing.
 
 ## Independent agent roles
-Follow [checkpoint review, functional QA, and frontend ownership](docs/08-review-qa-frontend.md). Record independent verification before locking implementation checkpoints.
+Follow the [checkpoint roles and final hard-test gate](docs/08-review-qa-frontend.md). After normal QA passes, hand the exact candidate to the independent final tester. Do not lock or publish an implementation checkpoint with an open blocking finding or without the required retest.
