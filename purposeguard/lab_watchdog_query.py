@@ -1,4 +1,4 @@
-"""Read-only Windows adapter for the powered-off clone supervision rehearsal.
+"""Read-only Windows adapter for observing one exact clone.
 
 The operator separately verifies the installed controller binary and target.
 Only its fixed showvminfo invocation is supported. No guest lifecycle actions,
@@ -107,13 +107,7 @@ def _close(proc):
         raise QueryError("cleanup_unverified")
 
 
-def query_poweroff(target):
-    """Return one exact powered-off observation in memory, or raise QueryError.
-
-    A successful call does not imply live supervision or launch authorization.
-    The caller must not log the returned bytes. The external guardian must also
-    check its own monotonic deadline and continued producer liveness.
-    """
+def _query(target: CloneIdentity, *, poweroff_only: bool) -> bytes:
     if type(target) is not CloneIdentity:
         raise QueryError("invalid_target")
     try:
@@ -129,7 +123,7 @@ def query_poweroff(target):
                 state = parse_state(raw, target)
             except ValueError:
                 raise QueryError("invalid_observation") from None
-            if state != "poweroff":
+            if poweroff_only and state != "poweroff":
                 raise QueryError("not_powered_off")
         finally:
             _close(proc)
@@ -137,3 +131,23 @@ def query_poweroff(target):
         return raw
     except (OSError, subprocess.SubprocessError):
         raise QueryError("controller_unavailable") from None
+
+
+def query_poweroff(target: CloneIdentity) -> bytes:
+    """Return one exact powered-off observation in memory, or raise QueryError.
+
+    A successful call does not imply live supervision or launch authorization.
+    The caller must not log the returned bytes. The external guardian must also
+    check its own monotonic deadline and continued producer liveness.
+    """
+    return _query(target, poweroff_only=True)
+
+
+def query_observation(target: CloneIdentity) -> bytes:
+    """Return one identity-checked in-memory observation; never log these bytes.
+
+    The parser accepts poweroff, starting, running and stopping. Acceptance
+    means only that this state was reported, not that a transition completed,
+    a deadline was independently met, or any lifecycle action is authorized.
+    """
+    return _query(target, poweroff_only=False)

@@ -47,9 +47,9 @@ class QueryTests(unittest.TestCase):
     def sleep(self, seconds):
         self.tick += int(seconds * 1_000_000_000)
 
-    def reason(self, expected, target=TARGET):
+    def reason(self, expected, target=TARGET, *, query=q.query_poweroff):
         with self.assertRaises(q.QueryError) as caught:
-            q.query_poweroff(target)
+            query(target)
         self.assertEqual(str(caught.exception), expected)
 
     def test_valid_requires_exact_identity_poweroff_and_both_eof(self):
@@ -101,6 +101,49 @@ class QueryTests(unittest.TestCase):
         for state in (b"running", b"starting", b"stopping"):
             self.proc.stdout = Pipe(RAW.replace(b"poweroff", state))
             self.reason("not_powered_off")
+
+    def test_general_observation_returns_exact_known_states_including_transitions(self):
+        for state in (b"poweroff", b"starting", b"running", b"stopping"):
+            with self.subTest(state=state):
+                raw = RAW.replace(b"poweroff", state)
+                self.proc.stdout, self.proc.stderr = Pipe(raw), Pipe()
+                self.assertEqual(q.query_observation(TARGET), raw)
+                self.spawn.assert_called_with(TARGET.vm_uuid)
+                self.assertTrue(self.proc.stdout.closed and self.proc.stderr.closed)
+        self.assertEqual(self.spawn.call_count, 4)
+
+    def test_general_observation_refuses_unknown_ambiguous_and_wrong_disk_states(self):
+        running = RAW.replace(b"poweroff", b"running")
+        for raw in (running.replace(b"running", b"paused"), running.replace(b"running", b"RUNNING"),
+                    running + b'VMState="stopping"\n',
+                    running.replace(TARGET.disk_uuid.encode(), TARGET.vm_uuid.encode())):
+            with self.subTest(raw=raw):
+                self.proc.stdout, self.proc.stderr = Pipe(raw), Pipe()
+                self.reason("invalid_observation", query=q.query_observation)
+                self.assertTrue(self.proc.stdout.closed and self.proc.stderr.closed)
+
+    def test_general_observation_keeps_preflight_and_capture_limits(self):
+        self.reason("invalid_target", None, query=q.query_observation)
+        self.spawn.assert_not_called()
+        self.proc.stdout = Pipe(b"a" * (q._STDOUT_CAP + 1))
+        self.reason("stdout_overflow", query=q.query_observation)
+        self.assertEqual(self.proc.stdout.reads, [])
+        self.proc.stdout, self.proc.stderr = Pipe(RAW, eof=False), Pipe()
+        self.proc.poll.return_value = None
+        self.reason("query_timeout", query=q.query_observation)
+        self.proc.kill.assert_called_once_with()
+        self.proc.wait.assert_called_once_with(timeout=q._REAP_SECONDS)
+        self.assertTrue(self.proc.stdout.closed and self.proc.stderr.closed)
+
+    def test_general_observation_redacts_diagnostics_and_requires_cleanup(self):
+        self.proc.stderr = Pipe(b"fixture-only diagnostic")
+        self.reason("controller_stderr", query=q.query_observation)
+        self.assertEqual(self.proc.stderr.reads, [])
+        self.proc.stdout, self.proc.stderr = Pipe(RAW), Pipe(b"fixture-only diagnostic")
+        self.proc.poll.return_value = None
+        self.proc.wait.side_effect = subprocess.TimeoutExpired("fixture-only command", 0.2)
+        self.reason("cleanup_unverified", query=q.query_observation)
+        self.assertTrue(self.proc.stdout.closed and self.proc.stderr.closed)
 
     def test_output_at_cap_and_one_byte_beyond(self):
         prefix = RAW + b'padding="'
