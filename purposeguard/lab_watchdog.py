@@ -57,7 +57,14 @@ def parse_state(raw, target):
     if any((ord(c) < 32 and c != "\n") or ord(c) == 127 for c in data):
         raise ValueError("invalid_output")
     fields, seen, sata_count = {}, set(), 0
-    for line in data.split("\n"):
+    lines = data.split("\n")
+    for index, line in enumerate(lines):
+        # VBox 7.2.24 prints this one-screen recording heading without "=".
+        # Accept exactly that known structure, not arbitrary continuation lines.
+        if line == " rec_screen0":
+            if index == 0 or lines[index - 1] != "recording_screens=1":
+                raise ValueError("invalid_output")
+            continue
         lhs, sep, value = line.partition("=")
         match = _KEY.fullmatch(lhs)
         if not sep or not match:
@@ -66,6 +73,12 @@ def parse_state(raw, target):
         if key.strip() != key or key.lower() in seen:
             raise ValueError("ambiguous_output")
         seen.add(key.lower())
+        if key.lower() == "recording_screens":
+            if (line != "recording_screens=1"
+                    or lines[index + 1:index + 2] != [" rec_screen0"]
+                    or index + 2 >= len(lines)
+                    or not re.fullmatch(r'rec_screen_enabled="(?:on|off)"', lines[index + 2])):
+                raise ValueError("invalid_output")
         is_controller = key.lower().startswith("storagecontrollername")
         if is_controller:
             if not re.fullmatch(r"storagecontrollername(?:0|[1-9][0-9]?)", key):

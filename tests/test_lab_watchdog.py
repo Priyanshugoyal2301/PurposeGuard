@@ -144,6 +144,28 @@ class WatchdogTests(unittest.TestCase):
                     output("poweroff").rstrip(b"\n")):
             self.assertEqual(parse_state(raw, TARGET), "poweroff")
 
+    def test_vbox_single_recording_heading(self):
+        base = output("poweroff")
+        section = b'recording_screens=1\n rec_screen0\nrec_screen_enabled="off"\n'
+        for raw in (base + section, section + base,
+                    (base + section).replace(b"\n", b"\r\n")):
+            self.assertEqual(parse_state(raw, TARGET), "poweroff")
+        malformed = (
+            b" rec_screen0\n", b"recording_screens=1\n",
+            section.replace(b" rec_screen0\n", b""),
+            section.replace(b"rec_screen_enabled", b"VMState"),
+            section.replace(b" rec_screen0", b"  rec_screen0"),
+            section.replace(b" rec_screen0", b" rec_screen1"),
+            section.replace(b"recording_screens=1", b"recording_screens=2"),
+            section.replace(b"rec_screen_enabled=", b" rec_screen_enabled="),
+            section.replace(b" rec_screen0\n", b" rec_screen0\n rec_screen0\n"),
+            section.replace(b" rec_screen0\n", b' UUID="bogus"\n'),
+            section + b" rec_screen0\n", section + section,
+        )
+        for raw in malformed:
+            with self.assertRaises(ValueError):
+                parse_state(base + raw, TARGET)
+
     def test_required_keys_unique_and_exact(self):
         base = output("poweroff")
         for line in base.splitlines()[:-1]:
