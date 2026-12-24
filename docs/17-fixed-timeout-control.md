@@ -1,0 +1,18 @@
+# Preregistered Linux timeout control
+
+**Protocol, not a result.** Baseline: `0f73145b0fa32c1e3550523bec07592e4498fa2e`. Freeze this prediction before running the control. The question: can a parent interrupt and reap **one specific, known child** after it signals readiness, before that child writes its completion marker? A missing marker alone would not answer the question: a child might never have started or might have crashed.
+
+## Fixed trial
+
+Use ordinary Linux, a non-root operator, an owner-only fresh working directory under checked local `/tmp`, and a bounded output capture. The only workload is a reviewed CPython child with fixed source, `-I -S -B`, an empty environment, standard streams set by the parent and no other inherited descriptors. No caller inputs, command selectors, external packages, network, VMs, project files, mounts, or host configuration changes. The child starts no descendants.
+
+1. Before emitting any marker, the child checks its identity and sets and reads back its private soft **and** hard resource limits: CPU 2 seconds, address space 134,217,728 bytes, regular-file size 4,096 bytes, and open files 32. Do not raise an already lower inherited limit; reject the trial instead. These settings are prerequisites, not additional enforcement tests.
+2. The child writes and flushes exactly `READY\n` (six ASCII bytes), sleeps for a fixed three seconds, then, if still running, writes and flushes exactly `COMPLETE\n`. It performs no other workload. The parent starts one child using `Popen` and waits up to one second for that child to exit. This is a wait deadline **after launch**, not a guaranteed upper bound on total elapsed wall time.
+3. Only `TimeoutExpired` on that wait is the expected branch. First require `poll()` to report that the child is still running. Kill only the exact child held by the original `Popen` object; wait up to two seconds for that same child to be reaped. Require return status `-SIGKILL` on Linux. A normal exit, a race that produces another status, or inability to confirm reaping is `not_ready`. On error, attempt bounded cleanup of the original child only. Do not search for or signal other processes.
+4. After reaping, require the entire captured output to equal the six READY bytes. Reject missing, truncated, repeated, trailing, COMPLETE, or oversized output; never accept a truncated prefix. Inspect at most 1,024 bytes of payload, with a size check or overflow sentinel. Remove only this trial's private scratch and verify it no longer exists. Failed cleanup or uncertain capture is `not_ready`, even if the timeout occurred.
+
+## Decision and limits
+
+For a positive receipt require `reason=expected_timeout_observed` and `fixed_child.outcome=ready_only_reaped_sigkill`. All conditions are necessary: observed wait timeout, termination and reaping of the exact child by the specified signal, exact READY-only output and confirmed cleanup. READY is emitted by the reviewed code after its checks; it is not independent telemetry. Unsupported prerequisites, missing evidence, unexpected outcomes, or cleanup failures must produce `not_ready`, not success or a retry to obtain a preferred result. Preserve only the closed structured observation; do not publish paths, identifiers, host output or logs.
+
+`source_authenticated`, `guest_isolation_verified` and `launch_authorized` are false on every outcome. This is a test of one process and one fixed sleep, not evidence of reliable termination under arbitrary load, descendant or VM-wide control, authenticated transport, network isolation or package safety. A guest trial and broader [isolation qualification](15-lab-qualification-protocol.md) are separate. No run, timing measurement or observed result is recorded here.
