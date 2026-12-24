@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from purposeguard.verify_release import _checks, _dashboard, _invoke, verify
+from purposeguard.verify_release import ROOT, _checks, _dashboard, _invoke, _walkthrough_snapshot, verify
 
 
 class VerifyReleaseTests(unittest.TestCase):
@@ -13,6 +13,8 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertEqual(names[0], "unit_suite")
         self.assertIn("identity_unknown", names)
         self.assertIn("offline_dashboard", names)
+        self.assertIn(("walkthrough_snapshot", ("purposeguard", "compare", "--walkthrough"), 0),
+                      [check[:3] for check in _checks(True)])
         self.assertIn("witness_score_only", names)
         self.assertIn("guided_preview", names)
         self.assertIn("guided_export", names)
@@ -53,6 +55,12 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertTrue(_dashboard(known))
         self.assertFalse(_dashboard(known + "<script></script>"))
         self.assertFalse(_dashboard(known + '<a href="https://example.invalid">external</a>'))
+
+    def test_shipped_walkthrough_gate_normalizes_crlf_but_rejects_changed_output(self):
+        html = (ROOT / "demo" / "PurposeGuard-Comparison-Dashboard.html").read_text(encoding="utf-8")
+        body = html.removesuffix("\n")
+        self.assertTrue(_walkthrough_snapshot(body.replace("\n", "\r\n") + "\r\n"))
+        self.assertFalse(_walkthrough_snapshot(body + "<!-- stale -->"))
 
     @patch("purposeguard.verify_release._checks")
     @patch("purposeguard.verify_release._invoke")

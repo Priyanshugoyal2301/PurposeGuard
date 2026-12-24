@@ -29,6 +29,7 @@ def _help():
     print("Examples:")
     print("  python -m purposeguard review --task preview --read allow --write deny --reviewed")
     print("  python -m purposeguard report --task export --read allow --write allow --reviewed --out demo.html")
+    print("  python -m purposeguard compare --walkthrough --out walkthrough.html")
     print("  python -m purposeguard verify --smoke-only")
 
 

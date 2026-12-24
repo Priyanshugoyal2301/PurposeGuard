@@ -85,10 +85,12 @@ class _Dashboard(HTMLParser):
     def __init__(self):
         super().__init__()
         self.details = 0
+        self.ids = set()
         self.bad = False
 
     def handle_starttag(self, tag, attrs):
         self.details += tag == "details"
+        self.ids.update(value for name, value in attrs if name == "id")
         allowed_asset = all(
             name not in ("src", "srcset", "action") and not name.startswith("on")
             and (name != "href" or (value is not None and value.startswith("#")))
@@ -105,6 +107,20 @@ def _dashboard(text):
     return (not parser.bad and parser.details == 6 and "default-src 'none'" in text
             and all(label in text for label in ("Actual preview", "Actual export: allow policy",
                                                 "Policy-only replay: deny policy")))
+
+
+def _walkthrough_snapshot(text):
+    # Exercise the public command and compare its full output with the shipped page.
+    # Only a transport newline (print / Windows text streams) is incidental.
+    expected = (ROOT / "demo" / "PurposeGuard-Comparison-Dashboard.html").read_text(encoding="utf-8")
+    actual = text.replace("\r\n", "\n").removesuffix("\n")
+    if actual != expected.removesuffix("\n"):
+        return False
+    parser = _Dashboard()
+    parser.feed(actual)
+    parser.close()
+    sections = {"observed", "view-recorded_export", "view-deny_same_trace", "view-missing_write", "research"}
+    return not parser.bad and sections <= parser.ids and "default-src 'none'" in actual
 
 
 def _guided(result, writes):
@@ -159,6 +175,7 @@ def _checks(smoke_only):
     for mode in ("read-write", "missing", "open-only"):
         yield "observer_" + mode, ("purposeguard.attempt_trial", mode), 0, lambda text, m=mode: _observer(json.loads(text), m)
     yield "offline_dashboard", ("purposeguard.compare_dashboard",), 0, _dashboard
+    yield "walkthrough_snapshot", ("purposeguard", "compare", "--walkthrough"), 0, _walkthrough_snapshot
     yield "guided_preview", ("purposeguard.review_demo", "--task", "preview", "--read", "allow",
                               "--write", "deny", "--reviewed"), 0, lambda text: _guided(json.loads(text), False)
     yield "guided_export", ("purposeguard.review_demo", "--task", "export", "--read", "allow",
