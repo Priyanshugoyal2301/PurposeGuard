@@ -22,6 +22,8 @@ Open the new file in your browser, or open the [checked-in walkthrough](demo/Pur
 
 The [Linux XML/PCM holdout](checkpoints/PG-EVAL-0005.md) ran three actual fixed workflows from two new source families. Both methods matched all 26 preregistered verdict/evidence endpoints, including 11 expected abstentions. The operation patterns were not novel; no detection advantage is claimed. Windows reproduction is pending.
 
+**December 24 Linux development pilot:** the [paired audit-cost study](checkpoints/PG-PERF-0001.md) measured one tiny fixed image task with and without the audit/report path. Median within-pair added wall time was 2.73 ms for preview and 2.90 ms for export (21 pairs each on one shared host). This is not general performance or detection evidence. Independent correctness-only QA and all 232 unit tests and 20 fixed release checks passed; Windows reproduction is pending.
+
 ## Read in this order
 1. [Research gap and prior art](docs/01-research-gap.md)
 2. [System architecture and milestones](docs/02-architecture.md)
