@@ -1,6 +1,6 @@
 # Fixed benign guest qualification protocol
 
-Planning and acceptance criteria, not observed results. The offline Debian baseline and first disposable media trial are recorded in PG-VM-0002 and PG-VM-0003. PG-VM-0004 is an ordinary development Linux probe, not target guest evidence. This protocol does not authorize arbitrary software or establish containment.
+These are acceptance criteria, not observations. The actual [round-trip pilot](../checkpoints/PG-VM-0007.md) and [file-size denial trial](../checkpoints/PG-VM-0008.md) used separate disposable guests. The [development probe](../checkpoints/PG-VM-0004.md) ran on ordinary Linux, not in the target guest. This protocol does not authorize arbitrary software or establish containment.
 
 | Gate | Evidence retained | Narrow claim supported by a pass |
 | --- | --- | --- |
@@ -13,4 +13,10 @@ Planning and acceptance criteria, not observed results. The offline Debian basel
 
 Assign each gate pass, fail, or not observed. No pass is inherited from a prior guest. Confirm adequate host capacity before any launch and preserve normal host security, network, and unrelated environments. Use the original designated laptop only, with no guest network or host integration. Do not run unknown software, live malware, external targets, or read host secrets.
 
-The current v1 receipt is checksum-only and unbound to a run. The independent controller and guest observations, resource enforcement, output transport, repeatable raw-trace export, broad containment and PG-0006 closure each need their own evidence. The first manual receipt supports a bounded pilot only. Do not publish raw screenshots, personal paths, credentials, or VM artifacts.
+## Reading an exported receipt
+
+1. Choose the trial you meant to review: `round_trip` checks the 37-byte fixture; `file_size_limit` checks the denied append to the 4,096-byte file. Do not substitute one trial's validator for the other.
+2. Obtain the expected canonical **receipt** digest from a separate review record, not by copying the checksum from the envelope being tested. It is not the digest of the entire JSON line, the virtual disk or the optical image.
+3. Run the type-specific check and compare it to the expected record as described in [PG-VM-0009](../checkpoints/PG-VM-0009.md). Keep the receipt's own `not_ready` disposition even when its digest matches. A mismatch or invalid input is a reason to stop the comparison, not evidence of malicious behavior.
+
+The record is supplied by the reviewer. The comparator cannot tell who recorded it, whether it was made in advance, or which run emitted the envelope. The same fixed trial can return identical bytes on different machines. Keep separate operator and reviewer evidence for run identity, guest boundaries and teardown; an offline match cannot replace it. Other resource-limit enforcement, authenticated transport, repeatable raw-trace export and full PG-0006 qualification remain open. Do not publish raw receipts, screenshots, personal paths, credentials or VM artifacts.
