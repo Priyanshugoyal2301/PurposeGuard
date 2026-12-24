@@ -56,3 +56,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Fixed wall-timeout control](PG-VM-0011.md): one non-root Linux child, observed ready before its timed exit wait, was reaped without completing. A distinct offline receipt type records that limited observation; guest-wide guarantees remain untested.
 
 [Windows reproduction and release checks](PG-VERIFY-0003.md): 20/20 offline gates, independent hard test, H1/journal reproduction, and two actual offline browser viewports. The original Linux research and timing records remain separate. No new guest qualification.
+
+[Disposable guest descriptor control and watchdog failure](PG-VM-0012.md): one scoped ordinary-user Debian FD observation and independently confirmed cleanup. Continuing watchdog gate failed; overall qualification remains not ready.
