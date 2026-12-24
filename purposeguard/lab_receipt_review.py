@@ -7,11 +7,11 @@ Matching does not establish who supplied either record, when, or from which run.
 import json
 import sys
 
-from purposeguard import lab_fd_receipt, lab_file_receipt, lab_receipt
+from purposeguard import lab_fd_receipt, lab_file_receipt, lab_receipt, lab_timeout_receipt
 from purposeguard.lab_probe import _canonical, _nonfinite, _unique_pairs
 
 VALIDATORS = {"round_trip": lab_receipt, "file_size_limit": lab_file_receipt,
-              "file_descriptor_limit": lab_fd_receipt}
+              "file_descriptor_limit": lab_fd_receipt, "wall_timeout": lab_timeout_receipt}
 
 MAX_RECORD_BYTES = 512
 MAX_RECEIPT_BYTES = 4096
