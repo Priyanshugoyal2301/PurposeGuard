@@ -15,7 +15,7 @@
 | --- | --- |
 | Fill | Open the **same** fixed fixture read-only five times, keeping all five handles live. With 0–2 occupied and no other descriptor, the assigned numbers are 3, 4, 5, 6 and 7, in that order. No directory scan, unbounded loop or extra workload file. |
 | Refusal | Attempt exactly one more read-only open of that fixture. Only `EMFILE` (this process's descriptor limit) counts. Success, another errno, early refusal or missing evidence does not. |
-| Recovery | Close descriptor 7 and no other held descriptor. Make one new read-only open of the same fixture and require descriptor 7 back. An error message alone, without the recovery operation, is insufficient. |
+| Recovery | Close descriptor 7 and no other held descriptor. Make one new read-only open of the same fixture and require descriptor 7 back. Read up to ten bytes from this descriptor and require exactly the nine fixture bytes, with no trailing byte. An error message alone, without the recovery operation, is insufficient. |
 | Cleanup | Close every remaining trial descriptor, including the recovered one. Check that `fstat` on each of 3–7 now returns `EBADF`. On an unexpected branch, close handles already obtained. From outside the child, verify that the original fixture is the same regular file with one link, the expected size and exactly the original bytes. Confirm private scratch is absent after cleanup. |
 
 Do not compare access time: a legitimate read can change it. Compare device, inode, mode, link count, size, modification time and status-change time (nanosecond fields) as well as the exact bytes; a matching filename is insufficient. Do not publish file paths, descriptors from other processes, raw logs or unreviewed machine state.
