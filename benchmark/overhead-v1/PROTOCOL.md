@@ -1,0 +1,29 @@
+# Offline audit cost: paired PGM development pilot (v1)
+
+**Question.** For the same successful image-metadata task in a warmed Python process, how much wall time does recording completed operations, replaying a purpose contract and rendering its HTML evidence report add relative to doing the task without an audit? The unit is one complete arm invocation. This is **not** a comparison against B2, a holdout, a standalone observer microbenchmark, or a test of detection accuracy.
+
+**Freeze and provenance.** Source/fixture baseline: `b4c4a807811f44579a33db39db800dfd78ef70b2`. Commit this protocol before any pilot measurement. Record its commit ID, the independently reviewed runner revision, Python version and OS family in the run record. Freeze the runner before the primary sample; do not change the oracle, warmups, schedule, sample count or analysis on seeing times. No network, VM, unreviewed code, user-supplied paths or datasets. The originals in `benchmark/metadata-v1` remain unchanged.
+
+## Identical work, one intentional difference
+
+Both arms call **one shared workload implementation**. On each invocation create a fresh private temporary directory. Read the same pinned `benchmark/metadata-v1/catalog.pgm` from disk, bounded to the existing workload limit (128 bytes plus one overflow byte). Require all 17 bytes, SHA-256 `46a06d941d83b70259bd1afb1f0304201f53b193f56333cd8e1be248f56e5d07`; its header is `P5\n3 2\n255\n` followed by pixels `00 01 02 03 04 05` (hex). Interpret only the header, check the payload length, and recover exactly `{"format":"P5","height":2,"maxval":255,"width":3}`. No pixel decoding.
+
+| Workflow | Shared operation and independent artifact check | Expected audited direct findings (rule: verdict, supporting IDs) |
+| --- | --- | --- |
+| Preview | One completed input read; no catalog file written. Verify metadata and absence of the output. | `read_input`: conforms on observed trace, `[e1]`; `preview_no_output`: inconclusive, `[]` |
+| Export | Same read; create a new temporary JSON catalog with sorted keys, close it, re-read it and verify exact decoded metadata. | `read_input`: conforms on observed trace, `[e1]`; `export_output`: conforms on observed trace, `[e2]` |
+
+Baseline does not build events, manifest, contract evaluation or report. The audit arm alone records the successful workload read (e1) and, for export, the completed catalog write (e2). Verification reads and audit scratch writes are not workload events. Use these explicit application observations and a complete manifest to invoke the existing file-based `purposeguard.replay.replay` with the unchanged `fixtures/synthetic/contracts/{preview,export}.json`, via temporary manifest/JSONL; render its validated report with the existing `purposeguard.render.render_report` in memory. Both arms close resources and remove their scratch before returning. An inconclusive no-output policy finding in preview is expected: the fixture independently verifies absence; it does not manufacture an observed write.
+
+## Run order and clock
+
+- Use one process, sequential arms, default host scheduling and filesystem cache. Do not start a new interpreter per arm, reset caches, overlap timed work or subtract estimated startup costs. Complete preview first, then export.
+- For **each** workflow run 3 untimed pairs (3 invocations per arm), then 21 measured pairs. Each pair runs both arms back-to-back. Restart numbering at 1 for each phase. Preview odd pairs: baseline then audit; preview even: audit then baseline. Export reverses the starting order. Total: 12 warmup invocations and 84 measured invocations. No opportunistic repeats.
+- Bracket each measured invocation with `time.perf_counter_ns()`: start immediately before the arm call/fresh scratch creation, stop after the arm returns. Includes common read/hash/parse/artifact checks, temporary directory creation and cleanup; audit additionally includes event creation, evidence-file I/O, production replay/validation, in-memory HTML rendering and cleanup. Excludes interpreter/import startup, orchestration, post-call oracle comparison, result serialization and browser or disk display of HTML. Audit and baseline may have different warm-cache advantages despite alternating order.
+- Validate every invocation, warmups included: exact summary and file behavior, and in the audit arm complete report health, correct workflow, rule verdicts and IDs, and nonempty HTML evidence report. Functional results and cleanup must agree with the oracle. A mismatch, exception, incomplete pair, missing measurement, or invalid elapsed time invalidates the batch. Preserve the failure or partial record and report it, not a filtered success. Any corrected run is a separately identified attempt; never silently replace a slow or failed batch.
+
+## Analysis and reporting
+
+Retain every measured pair privately, including workflow, 1-based index, actual order, both integer elapsed values (ns) and signed difference `audit_ns - baseline_ns` (negative is valid). Do not persist personal host identifiers, absolute paths, environment variables, raw traces or HTML in a public result. Any shared aggregate must identify the protocol and implementation revisions and distinguish measured from untested platforms.
+
+For each workflow independently, predeclare median baseline ns, median audit ns, and median of the **21 paired differences**, not difference of medians. Sort differences ascending: Q1, median and Q3 are entries 6, 11 and 16 (1-based); report Q1, Q3 and IQR = Q3 - Q1. No trimming, outlier exclusions, cross-workflow pooling, hypothesis tests or cross-host extrapolation. This is an original tiny development fixture, not 21 independent workloads. Shared-host measurements describe this warm end-to-end path, including audit-only file I/O and HTML; they neither isolate instrumentation cost nor establish production overhead, price of VM isolation or superiority to another detector.
