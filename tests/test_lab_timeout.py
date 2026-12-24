@@ -80,18 +80,24 @@ def stub(waits=None, poll=None, status=-9):
 
 
 class DeadlineTests(unittest.TestCase):
+    def setUp(self):
+        # Isolate wait/reap semantics here; readiness is separately exercised below.
+        ready = patch.object(lab, "_await_ready", return_value=True)
+        ready.start()
+        self.addCleanup(ready.stop)
+
     def test_expected_timeout_signals_only_known_child_and_confirms_exact_wait(self):
         child = stub()
         with patch.object(lab.signal, "SIGKILL", 9, create=True):
-            self.assertEqual(lab._hit_deadline(child), lab.SUCCESS)
+            self.assertEqual(lab._hit_deadline(child, None, None), lab.SUCCESS)
         self.assertEqual(child.method_calls, [call.wait(timeout=1), call.poll(), call.kill(), call.wait(timeout=2)])
 
     def test_exited_child_never_killed_and_timeout_race_is_not_success(self):
         early = stub([0])
-        self.assertEqual(lab._hit_deadline(early), "completed_before_deadline")
+        self.assertEqual(lab._hit_deadline(early, None, None), "completed_before_deadline")
         self.assertEqual(early.method_calls, [call.wait(timeout=1)])
         raced = stub([timeout()], poll=0)
-        self.assertEqual(lab._hit_deadline(raced), "termination_unconfirmed")
+        self.assertEqual(lab._hit_deadline(raced, None, None), "termination_unconfirmed")
         self.assertEqual(raced.method_calls, [call.wait(timeout=1), call.poll()])
 
     def test_reap_timeout_wrong_or_unconfirmed_status_and_signal_errors_fail(self):
@@ -104,15 +110,76 @@ class DeadlineTests(unittest.TestCase):
             elif mode == "poll_error":
                 child.poll.side_effect = OSError("unavailable")
             with self.subTest(mode=mode), patch.object(lab.signal, "SIGKILL", 9, create=True):
-                self.assertEqual(lab._hit_deadline(child), "termination_unconfirmed")
+                self.assertEqual(lab._hit_deadline(child, None, None), "termination_unconfirmed")
                 self.assertEqual(child.wait.call_args_list, [call(timeout=1), call(timeout=2)])
                 self.assertLessEqual(child.kill.call_count, 1)
 
     def test_unexpected_initial_wait_failure_also_attempts_bounded_cleanup(self):
         child = stub([OSError("wait unavailable"), -9])
         with patch.object(lab.signal, "SIGKILL", 9, create=True), self.assertRaises(OSError):
-            lab._hit_deadline(child)
+            lab._hit_deadline(child, None, None)
         self.assertEqual(child.method_calls, [call.wait(timeout=1), call.poll(), call.kill(), call.wait(timeout=2)])
+
+
+class ReadinessTests(unittest.TestCase):
+    def test_ready_observed_before_wait_and_delayed_ready_after_wait_is_impossible(self):
+        for mode in ("immediate", "delayed_before_wait", "late_on_cleanup"):
+            events = []
+            child = stub()
+            data = lab.READY if mode == "immediate" else b""
+
+            def read(*_):
+                events.append(("read", data))
+                return data
+
+            def poll():
+                nonlocal data
+                events.append(("poll", None))
+                if mode == "late_on_cleanup" and child.poll.call_count > lab.READY_MAX_CHECKS:
+                    data = lab.READY
+                return None
+
+            def pause(_):
+                nonlocal data
+                if mode == "delayed_before_wait":
+                    data = lab.READY
+
+            def wait(*, timeout):
+                events.append(("wait", timeout))
+                if timeout == lab.DEADLINE_SECONDS:
+                    raise subprocess.TimeoutExpired("fixed", timeout)
+                return -9
+
+            child.poll.side_effect = poll
+            child.wait.side_effect = wait
+            with self.subTest(mode=mode), patch.object(lab, "_capture_bytes", side_effect=read), patch.object(
+                lab.time, "monotonic", return_value=0
+            ), patch.object(lab.time, "sleep", side_effect=pause) as sleep, patch.object(
+                lab.signal, "SIGKILL", 9, create=True
+            ):
+                got = lab._hit_deadline(child, None, None)
+            if mode == "late_on_cleanup":
+                self.assertEqual(got, "invalid_capture")
+                self.assertNotIn(("wait", 1), events)
+                self.assertEqual(sleep.call_count, lab.READY_MAX_CHECKS - 1)
+                self.assertEqual(data, lab.READY)  # READY during cleanup cannot promote result
+            else:
+                self.assertEqual(got, lab.SUCCESS)
+                self.assertLess(events.index(("read", lab.READY)), events.index(("wait", 1)))
+
+    def test_readiness_deadline_expired_or_child_exited_never_starts_wait(self):
+        for mode in ("deadline", "exited"):
+            child = stub([-9], poll=0 if mode == "exited" else None)
+            with self.subTest(mode=mode), patch.object(lab, "_capture_bytes", return_value=lab.READY), patch.object(
+                lab.time, "monotonic", side_effect=[0, 0.1, 1.1]
+            ), patch.object(lab.time, "sleep", side_effect=AssertionError("unexpected sleep")), patch.object(
+                lab.signal, "SIGKILL", 9, create=True
+            ):
+                self.assertEqual(lab._hit_deadline(child, None, None), "invalid_capture")
+            self.assertNotIn(call(timeout=1), child.wait.call_args_list)
+            if mode == "exited":
+                child.kill.assert_not_called()
+
 
 
 class ProducerTests(unittest.TestCase):
@@ -149,7 +216,7 @@ class ProducerTests(unittest.TestCase):
         if sys.platform != "linux":
             self.assertEqual(lab.probe()["reason"], "unsupported_platform")
             return
-        for mode in ("exact", "empty", "short", "two", "extra", "complete", "large", "replacement", "extra_file", "wrong_mode"):
+        for mode in ("exact", "empty", "short", "two", "extra", "complete", "large", "replacement", "extra_file", "wrong_mode", "complete_after_ready"):
             def fake_launch(command, **options):
                 self.assertEqual(command, [sys.executable, "-I", "-S", "-B", "-c", lab.CHILD])
                 self.assertEqual(options.keys(), {"env", "close_fds", "cwd", "stdout", "stdin", "stderr"})
@@ -169,10 +236,21 @@ class ProducerTests(unittest.TestCase):
                     (options["cwd"] / "extra").touch()
                 elif mode == "wrong_mode":
                     path.chmod(0o644)
-                return stub()
+                child = stub()
+                if mode == "complete_after_ready":
+                    def wait(*, timeout):
+                        if timeout == lab.DEADLINE_SECONDS:
+                            self.assertEqual(capture.tell(), len(lab.READY))  # pread did not move it
+                            capture.write(lab.COMPLETE)
+                            raise subprocess.TimeoutExpired(command, timeout)
+                        return -9
+                    child.wait.side_effect = wait
+                return child
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp, patch.object(
                 lab, "SCRATCH_ROOT", Path(tmp)
-            ), patch.object(lab.subprocess, "Popen", side_effect=fake_launch):
+            ), patch.object(lab.subprocess, "Popen", side_effect=fake_launch), patch.object(
+                lab.time, "monotonic", return_value=0
+            ), patch.object(lab.time, "sleep"):
                 got = lab._child_trial()
                 self.assertEqual(got["outcome"], lab.SUCCESS if mode == "exact" else "invalid_capture")
                 self.assertEqual(got["cleanup"], "scratch_path_absent")

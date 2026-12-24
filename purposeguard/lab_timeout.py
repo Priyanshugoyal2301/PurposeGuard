@@ -9,11 +9,15 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 
 READY = b"READY\n"
 COMPLETE = b"COMPLETE\n"
 SLEEP_SECONDS = 3
+READY_TIMEOUT_SECONDS = 1
+READY_MAX_CHECKS = 21
+READY_POLL_INTERVAL_MS = 50
 DEADLINE_SECONDS = 1
 REAP_SECONDS = 2
 OUTPUT_PARSE_LIMIT = 1024
@@ -27,7 +31,8 @@ LIMITS = {
 SUCCESS = "ready_only_reaped_sigkill"
 _SCOPE = (
     "A positive observation covers only one fixed sleeping child on ordinary Linux: "
-    "parent wait timeout, kill requested for that child, reaped status -SIGKILL, "
+    "ready marker observed with the child still running before a separate parent wait, "
+    "wait timeout, kill requested for that child, reaped status -SIGKILL, "
     "and only its ready marker captured. "
     "This is not CPU enforcement, a precision timing measurement, process-tree "
     "containment, authenticated transport, freshness, or execution authorization."
@@ -85,12 +90,14 @@ def _kill_reap(child):
     return sent and status == -signal.SIGKILL and child.returncode == status
 
 
-def _hit_deadline(child):
+def _hit_deadline(child, capture, path):
     # If the first wait itself errors, still try the bounded kill/reap, but
     # never treat that cleanup as evidence that the expected timeout occurred.
     timed_out = False
     needs_cleanup = True
     try:
+        if not _await_ready(child, capture, path):
+            return "invalid_capture"
         try:
             child.wait(timeout=DEADLINE_SECONDS)
         except subprocess.TimeoutExpired:
@@ -104,14 +111,38 @@ def _hit_deadline(child):
     return SUCCESS if timed_out and reaped else "termination_unconfirmed"
 
 
-def _verify_capture(capture, path):
+def _capture_bytes(capture, path):
     st = os.fstat(capture.fileno())
     if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.geteuid()
-            or stat.S_IMODE(st.st_mode) != 0o600 or st.st_size != len(READY)
+            or stat.S_IMODE(st.st_mode) != 0o600 or st.st_size > OUTPUT_PARSE_LIMIT
             or not os.path.samestat(st, path.lstat())):
-        return False
-    capture.seek(0)
-    if capture.read(OUTPUT_PARSE_LIMIT + 1) != READY:
+        return None
+    # Popen shares stdout's open-file description with this parent. Seeking or
+    # reading normally during readiness polling could move the child's offset.
+    return os.pread(capture.fileno(), OUTPUT_PARSE_LIMIT + 1, 0)
+
+
+def _await_ready(child, capture, path):
+    deadline = time.monotonic() + READY_TIMEOUT_SECONDS
+    for index in range(READY_MAX_CHECKS):
+        if time.monotonic() >= deadline:
+            break
+        data = _capture_bytes(capture, path)
+        if child.poll() is not None:
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if data == READY:
+            return True
+        if data != b"" or index + 1 == READY_MAX_CHECKS:
+            break
+        time.sleep(min(READY_POLL_INTERVAL_MS / 1000, remaining))
+    return False
+
+
+def _verify_capture(capture, path):
+    if _capture_bytes(capture, path) != READY:
         return False
     with os.scandir(path.parent) as entries:
         return [e.name for e in islice(entries, 2)] == [path.name]
@@ -126,7 +157,7 @@ def _run_fixed(scratch):
             env={}, close_fds=True, stdin=subprocess.DEVNULL, stdout=capture,
             stderr=subprocess.DEVNULL,
         )
-        outcome = _hit_deadline(child)
+        outcome = _hit_deadline(child, capture, path)
         if outcome == SUCCESS and not _verify_capture(capture, path):
             outcome = "invalid_capture"
     return _result(outcome)
@@ -173,6 +204,8 @@ def _receipt(reason, child=None):
         "launch_authorized": False, "guest_isolation_verified": False, "source_authenticated": False,
         "configured_local_bounds": {
             "child_sleep_seconds": SLEEP_SECONDS, "parent_wall_timeout_seconds": DEADLINE_SECONDS,
+            "parent_ready_timeout_seconds": READY_TIMEOUT_SECONDS, "parent_ready_max_checks": READY_MAX_CHECKS,
+            "parent_ready_poll_interval_ms": READY_POLL_INTERVAL_MS,
             "parent_reap_timeout_seconds": REAP_SECONDS, "parent_capture_parse_bytes": OUTPUT_PARSE_LIMIT,
             "requested_child_rlimits": {key: cap for key, (_, cap) in LIMITS.items()},
         }, "scope": _SCOPE,
