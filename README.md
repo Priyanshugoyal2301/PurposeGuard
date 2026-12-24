@@ -24,6 +24,8 @@ The [Linux XML/PCM holdout](checkpoints/PG-EVAL-0005.md) ran three actual fixed 
 
 **December 24 Linux development pilot:** the [paired audit-cost study](checkpoints/PG-PERF-0001.md) measured one tiny fixed image task with and without the audit/report path. Median within-pair added wall time was 2.73 ms for preview and 2.90 ms for export (21 pairs each on one shared host). This is not general performance or detection evidence. Independent correctness-only QA and all 232 unit tests and 20 fixed release checks passed; Windows reproduction is pending.
 
+**Descriptor-limit development result:** In [one fixed trial on ordinary Linux](checkpoints/PG-VM-0010.md), a non-root process filled its five available file slots, saw the next open refused (`EMFILE`), then reopened and read the same fixture after releasing one slot. The Linux regression suite passed 252/252 unit tests and 20/20 fixed checks. No guest was started, and this does not establish sandbox containment.
+
 ## Read in this order
 1. [Research gap and prior art](docs/01-research-gap.md)
 2. [System architecture and milestones](docs/02-architecture.md)
@@ -65,7 +67,7 @@ To check the same small image task with and without PurposeGuard, run `python -B
 - [Explicit purpose intake](checkpoints/PG-PURPOSE-0001.md): choose the reviewed task and direct read/write effects; unknown or unreviewed choices do not compile a contract.
 - [Version-aware assessment identity](checkpoints/PG-ID-0001.md): changed bytes or unknown dependency identity require reassessment; matching declared scope is not authentication or a safety verdict.
 - [Controlled observer](checkpoints/PG-OBS-0001.md) and [Linux check](checkpoints/PG-OBS-0001-LINUX.md): diagnostic open attempts remain separate from completed wrapper observations.
-- [Review the two fixed lab receipt types](checkpoints/PG-VM-0009.md) with `python -B -m purposeguard.lab_receipt_review`. It checks a supplied receipt against a separately supplied expected digest and trial type. A match does **not** identify a particular guest run; the same denial receipt was seen on both ordinary Linux and the disposable guest.
+- Review the [round-trip and file-size lab receipts](checkpoints/PG-VM-0009.md) or the [file-descriptor control receipt](checkpoints/PG-VM-0010.md) with `python -B -m purposeguard.lab_receipt_review`. It checks a supplied receipt against a separately supplied expected digest and trial type. A match does **not** identify a particular guest run; the same denial receipt was seen on both ordinary Linux and the disposable guest.
 - [Simulated isolation readiness](checkpoints/PG-ISO-0001.md): offline record consistency check only; always denies launch authorization.
 - [Thesis outline](docs/09-thesis-outline.md) and [assessment lifecycle](docs/10-assessment-lifecycle.md): design and research context, including the unimplemented dedicated-guest, network and Android extensions.
 

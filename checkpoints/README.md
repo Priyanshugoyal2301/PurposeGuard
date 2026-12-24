@@ -50,3 +50,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Independent final-candidate hard testing](PG-QA-0001.md): fixes for ambiguous review, identity, readiness, replay and output options; the legacy replay diagnostic limitation is documented separately.
 
 [Paired offline audit-cost pilot](PG-PERF-0001.md): one frozen shared-host Linux batch, 42 pairs, independently verified medians and quartiles; independent hard-test pass and 232/232 units, 20/20 fixed gates. The release check validates functionality only and never reruns the timing experiment; Windows remains pending.
+
+[Fixed per-process descriptor control](PG-VM-0010.md): preregistered refusal and slot recovery for one bounded Linux child, with a distinct receipt selector. Not a VM-wide limit or sandbox qualification.

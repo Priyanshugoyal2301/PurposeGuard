@@ -15,7 +15,7 @@ Assign each gate pass, fail, or not observed. No pass is inherited from a prior 
 
 ## Reading an exported receipt
 
-1. Choose the trial you meant to review: `round_trip` checks the 37-byte fixture; `file_size_limit` checks the denied append to the 4,096-byte file. Do not substitute one trial's validator for the other.
+1. Choose the trial you meant to review: `round_trip` checks the 37-byte fixture; `file_size_limit` checks the denied append to the 4,096-byte file. For the separate ordinary-Linux [descriptor control](16-fixed-fd-control.md), select `file_descriptor_limit`. It is not a guest qualification result. Do not substitute validators between trials.
 2. Obtain the expected canonical **receipt** digest from a separate review record, not by copying the checksum from the envelope being tested. It is not the digest of the entire JSON line, the virtual disk or the optical image.
 3. Run the type-specific check and compare it to the expected record as described in [PG-VM-0009](../checkpoints/PG-VM-0009.md). Keep the receipt's own `not_ready` disposition even when its digest matches. A mismatch or invalid input is a reason to stop the comparison, not evidence of malicious behavior.
 
