@@ -62,3 +62,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Offline watchdog observation-model correction](PG-VM-0013.md): strict epoch, freshness, identity and deadline logic; narrow real VirtualBox recording-format compatibility; 19 focused tests, 20/20 Windows release gates, and independent final hard retest. No live supervisor or guest qualification.
 
 [Actual powered-off producer-exit rehearsal](PG-VM-0014.md): fixed read-only producer and independently timed guardian, two real off observations, one intentional producer exit and clean reaping; final off and exact clone removal verified. 20/20 Windows gates; running-state watchdog and shutdown remain unverified.
+
+[Offline running-state and shutdown review](PG-VM-0015.md): separate pure running trigger and independent shutdown evidence, exact read-only observation extension; Linux 353/353 units, 20/20 gates, independent hard test. Windows and running guest safety gates remain open.

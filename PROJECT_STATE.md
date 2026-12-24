@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Offline running-state and shutdown review](checkpoints/PG-VM-0015.md): three separately reviewed components, 353/353 ordinary-Linux unit tests, 20/20 release gates, 351/351 independent hard-test cases. Cloud-only; live Windows and running-VM loss/stop/deadline gates remain open. No workload or VM lifecycle action.
 - [Powered-off watchdog producer-exit observation](checkpoints/PG-VM-0014.md): two exact off-state observations, intentional producer exit detected in 16 ms, final off and teardown verified; 50 focused tests, 20/20 Windows gates and 175 independent hard cases. No VM boot; running-state loss and deadline/stop validation remain open.
 - [Offline watchdog model and real controller-format correction](checkpoints/PG-VM-0013.md): 19/19 focused Windows tests, 20/20 fixed offline release gates, 2,385/2,385 independent hard-test assertions. Only an inert decision model, not a running watchdog; no VM started. Next gate is separate reviewed host-only supervision and no-workload loss/deadline rehearsal.
 - [Disposable Debian descriptor-limit observation](checkpoints/PG-VM-0012.md): the fixed child reported EMFILE/refusal and successful recovery; independent receipt review and exact-clone teardown passed, baseline and ISO unchanged. **Watchdog gate failed**, so overall guest qualification is not ready. A new verified live watchdog/heartbeat gate is required before any further guest workload.
