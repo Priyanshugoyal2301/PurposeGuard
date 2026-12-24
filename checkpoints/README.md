@@ -64,3 +64,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Actual powered-off producer-exit rehearsal](PG-VM-0014.md): fixed read-only producer and independently timed guardian, two real off observations, one intentional producer exit and clean reaping; final off and exact clone removal verified. 20/20 Windows gates; running-state watchdog and shutdown remain unverified.
 
 [Offline running-state and shutdown review](PG-VM-0015.md): separate pure running trigger and independent shutdown evidence, exact read-only observation extension; Linux 353/353 units, 20/20 gates, independent hard test. Windows and running guest safety gates remain open.
+
+[Fixed synthetic watchdog handoff](PG-VM-0016.md): actual deterministic offline CLI with two simulated trial types and three fail-closed paths, 368/368 Linux units, 20/20 gates and independent hard test; Windows and live running VM unverified.
