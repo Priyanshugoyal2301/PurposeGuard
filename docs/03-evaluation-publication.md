@@ -35,3 +35,5 @@ independently checked labels and co-primary metrics before scoring. It
 holds out their source lineage, not their coarse operation order. See the
 [static qualification record](../checkpoints/PG-EVAL-0004.md) for which
 checks actually ran.
+
+[H1 Linux execution and co-primary results](../checkpoints/PG-EVAL-0005.md): both methods matched all 26 expected verdict/evidence triples across the two project-authored source families; strict balanced accuracy and family-macro exact evidence accuracy tied at 1.00. Eleven of 26 endpoints correctly remained inconclusive. These are descriptive results, not estimates of superiority.

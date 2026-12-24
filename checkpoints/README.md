@@ -42,3 +42,5 @@ PG-0002 is a dependency for PG-0003 and PG-0004. That pair may then proceed in p
 [XML/PCM holdout preregistration](PG-EVAL-0004.md): two source families, 26
 independently checked expected cells, and explicit known overlap with old
 operation shapes. This is a freeze, not a held-out detection result.
+
+[Measured H1 held-out comparison](PG-EVAL-0005.md): two new source families, 26/26 exact for both methods. New source lineage, not unseen operation order; Linux verified, Windows pending.
