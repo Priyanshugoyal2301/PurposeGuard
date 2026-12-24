@@ -49,7 +49,7 @@ def _child_consistent(child):
         return False
     if state == "completed":
         return (cleanup in CLEANUPS and limits is not None and trip is True
-                and type(size) is int and size == len(FIXTURE))
+                and type(size) is int and size == len(FIXTURE) and size <= limits["file_size_bytes"])
     if state == "timeout":
         return cleanup in CLEANUPS and limits is None and trip is None and size is None
     if state == "failed" and size is None:

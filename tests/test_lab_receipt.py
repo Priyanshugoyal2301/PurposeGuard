@@ -60,6 +60,13 @@ class LabReceiptTests(unittest.TestCase):
         self.assertEqual(result["receipt_reason"], "complete_local_checks")
         self.assertEqual(len(result["receipt_sha256"]), 64)
 
+    def test_completed_bytes_must_fit_reported_file_size_limit(self):
+        for limit, status in ((36, "invalid_receipt"), (37, "valid_for_review_only")):
+            with self.subTest(limit=limit):
+                receipt = _ready()
+                receipt["fixed_child"]["effective_rlimits"]["file_size_bytes"] = limit
+                self.expect(_wire(receipt), status)
+
     def test_valid_not_ready_states(self):
         observations = dict(GOOD_OBSERVATIONS, proc_ipv6_routes="unavailable")
         complete_child = _ready()["fixed_child"]
