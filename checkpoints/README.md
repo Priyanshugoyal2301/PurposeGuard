@@ -52,3 +52,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Paired offline audit-cost pilot](PG-PERF-0001.md): one frozen shared-host Linux batch, 42 pairs, independently verified medians and quartiles; independent hard-test pass and 232/232 units, 20/20 fixed gates. The release check validates functionality only and never reruns the timing experiment; Windows remains pending.
 
 [Fixed per-process descriptor control](PG-VM-0010.md): preregistered refusal and slot recovery for one bounded Linux child, with a distinct receipt selector. Not a VM-wide limit or sandbox qualification.
+
+[Fixed wall-timeout control](PG-VM-0011.md): one non-root Linux child, observed ready before its timed exit wait, was reaped without completing. A distinct offline receipt type records that limited observation; guest-wide guarantees remain untested.
