@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from purposeguard.verify_release import ROOT, _checks, _dashboard, _invoke, _walkthrough_snapshot, verify
+from purposeguard.verify_release import ROOT, _checks, _dashboard, _invoke, _unit_suite, _walkthrough_snapshot, verify
 
 
 class VerifyReleaseTests(unittest.TestCase):
@@ -35,15 +35,62 @@ class VerifyReleaseTests(unittest.TestCase):
     @patch("purposeguard.verify_release.subprocess.run")
     def test_only_exact_unit_discovery_gets_extended_timeout(self, run):
         checks = list(_checks(False))
-        unit_args = ("unittest", "discover", "-s", "tests", "-q")
+        unit_args = ("unittest", "discover", "-s", "tests", "-v")
         self.assertEqual(checks[0][1], unit_args)
         with tempfile.TemporaryDirectory() as scratch:
             _invoke(unit_args, scratch)
             self.assertEqual(run.call_args.kwargs["timeout"], 600)
-            for args in [row[1] for row in checks[1:]] + [unit_args[:-1]]:
+            for args in [row[1] for row in checks[1:]] + [unit_args[:-1], (*unit_args[:-1], "-q")]:
                 with self.subTest(args=args):
                     _invoke(args, scratch)
                     self.assertEqual(run.call_args.kwargs["timeout"], 180)
+
+    def test_ordinary_linux_requires_the_two_real_parent_tests_and_no_skips(self):
+        rows = self._fd_discovery_rows()
+        with patch("purposeguard.verify_release.sys.platform", "linux"):
+            passing = self._suite_output(rows, "OK")
+            self.assertTrue(_unit_suite(passing))
+            for invalid in (
+                self._suite_output(rows[:-1], "OK"),
+                self._suite_output([*rows, rows[0]], "OK"),
+                self._suite_output([rows[0].replace(" ... ok", " ... skipped 'other'"), rows[1]], "OK"),
+                self._suite_output([*rows, "another ... skipped 'unknown'"], "OK"),
+                passing.replace("Ran 3 tests", "Ran 0 tests"),
+                passing.replace("Ran 3 tests", "Ran 2 tests"),
+                passing.replace("OK", "FAILED (errors=1)"),
+            ):
+                self.assertFalse(_unit_suite(invalid))
+
+    def test_non_linux_requires_the_two_exact_named_skips_and_rejects_all_others(self):
+        rows = self._fd_discovery_rows()
+        rows[0] = rows[0].replace(" ... ok", " ... skipped 'Linux file identity and mode'")
+        rows[1] = rows[1].replace(" ... ok", " ... skipped 'Linux parent'")
+        with patch("purposeguard.verify_release.sys.platform", "win32"):
+            passing = self._suite_output(rows, "OK (skipped=2)")
+            self.assertTrue(_unit_suite(passing.replace("\n", "\r\n")))
+            for invalid in (
+                passing.replace(" ... skipped 'Linux parent'", " ... ok"),
+                passing.replace("Linux parent", "optional"),
+                passing.replace("test_lab_fd_limit.ProducerTests", "another.Tests", 1),
+                passing.replace("(skipped=2)", "(skipped=1)"),
+                passing.replace("OK (skipped=2)", "OK"),
+                self._suite_output([rows[0], rows[0]], "OK (skipped=2)"),
+                self._suite_output([*rows, "another ... skipped 'unknown'"], "OK (skipped=2)"),
+                self._suite_output([], "OK (skipped=2)"),
+            ):
+                self.assertFalse(_unit_suite(invalid))
+
+    @staticmethod
+    def _fd_discovery_rows():
+        return [f"{m} (test_lab_fd_limit.ProducerTests.{m}) ... ok" for m in (
+            "test_parent_fixture_verification_and_scratch_cleanup",
+            "test_bad_child_timeout_and_parse_failures_leave_no_scratch",
+        )]
+
+    @staticmethod
+    def _suite_output(rows, status):
+        return "\n".join([*rows, "test_other (other.Tests.test_other) ... ok", "", "-" * 70,
+                          "Ran 3 tests in 0.004s", "", status, ""])
 
     @patch("purposeguard.verify_release._checks")
     @patch("purposeguard.verify_release._invoke")

@@ -14,7 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_OUTPUT = 2 * 1024 * 1024
 TIMEOUT = 180
 UNIT_SUITE_TIMEOUT = 600
-UNIT_SUITE_ARGS = ("unittest", "discover", "-s", "tests", "-q")
+UNIT_SUITE_ARGS = ("unittest", "discover", "-s", "tests", "-v")
+FD_LINUX_PARENT_TESTS = {
+    "test_parent_fixture_verification_and_scratch_cleanup": "Linux file identity and mode",
+    "test_bad_child_timeout_and_parse_failures_leave_no_scratch": "Linux parent",
+}
 IDENTITY = "benchmark/identity-v1/"
 
 
@@ -145,10 +149,31 @@ def _guided_report(text, completed):
     return common and "Blocked by the demo gate" in text and "Fixture not executed" in text and "Rule results" not in text
 
 
+def _unit_suite(text):
+    # Verbose discovery exposes which tests actually ran; a skip count alone
+    # could silently substitute an unexpected skip for a platform-only one.
+    lines = text.strip().splitlines()
+    linux = sys.platform == "linux"
+    summary = "OK" if linux else "OK (skipped=2)"
+    if len(lines) < 4 or lines[-1] != summary or lines[-2] != "" or lines[-4] != "-" * 70:
+        return False
+    total = re.fullmatch(r"Ran ([1-9][0-9]{0,8}) tests in [0-9]+(?:\.[0-9]+)?s", lines[-3])
+    if not total or int(total[1]) <= len(FD_LINUX_PARENT_TESTS):
+        return False
+    expected_skips = []
+    for method, reason in FD_LINUX_PARENT_TESTS.items():
+        row = f"{method} (test_lab_fd_limit.ProducerTests.{method}) ... "
+        expected = row + ("ok" if linux else f"skipped {reason!r}")
+        if [line for line in lines if line.startswith(row)] != [expected]:
+            return False
+        if not linux:
+            expected_skips.append(expected)
+    return sorted(line for line in lines if " ... skipped " in line) == sorted(expected_skips)
+
+
 def _checks(smoke_only):
     if not smoke_only:
-        yield "unit_suite", UNIT_SUITE_ARGS, 0, lambda text: (bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", text))
-                       and text.rstrip().endswith("\nOK"))
+        yield "unit_suite", UNIT_SUITE_ARGS, 0, _unit_suite
     yield "replay", ("purposeguard.replay", "--contract", "fixtures/synthetic/contracts/preview.json",
                      "--manifest", "fixtures/synthetic/manifests/preview.json",
                      "--trace", "fixtures/synthetic/traces/shared.jsonl"), 0, lambda text: _replay(json.loads(text))
