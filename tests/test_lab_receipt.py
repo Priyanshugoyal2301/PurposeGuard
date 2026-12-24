@@ -63,7 +63,7 @@ class LabReceiptTests(unittest.TestCase):
     def test_completed_fixture_and_child_readback_must_fit_reported_limits(self):
         limits = dict(_ready()["fixed_child"]["effective_rlimits"], file_size_bytes=100)
         # The length is stable for these three-digit values.
-        minimum = len(json.dumps({"effective_rlimits": limits}, sort_keys=True).encode("ascii"))
+        minimum = len((json.dumps({"effective_rlimits": limits}, sort_keys=True) + "\n").encode("ascii"))
         for limit, status in ((36, "invalid_receipt"), (37, "invalid_receipt"),
                               (minimum - 1, "invalid_receipt"), (minimum, "valid_for_review_only")):
             with self.subTest(limit=limit):

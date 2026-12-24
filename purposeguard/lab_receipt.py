@@ -50,7 +50,8 @@ def _child_consistent(child):
     if limits is not None:
         # The fixed child opens the fixture with fds 0-2 occupied, then prints
         # these JSON readbacks to a fresh regular file under the same bounds.
-        child_bytes = len(json.dumps({"effective_rlimits": limits}, sort_keys=True).encode("ascii"))
+        # print() appends LF; the parent accepts the child output only on exit 0.
+        child_bytes = len((json.dumps({"effective_rlimits": limits}, sort_keys=True) + "\n").encode("ascii"))
         if limits["open_files"] < 4 or limits["file_size_bytes"] < child_bytes:
             return False
     if state == "completed":
