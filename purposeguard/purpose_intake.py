@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 
+from purposeguard.cli_options import StoreOnce
 from purposeguard.replay import InputError, _validate, _validator, _contract_semantics
 
 TASKS = {
@@ -55,13 +56,17 @@ class _ArgumentParser(argparse.ArgumentParser):
         self.exit(2, "Invalid arguments for the fixed purpose intake.\n")
 
 
-def main():
-    parser = _ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--task", required=True, choices=TASKS)
-    parser.add_argument("--read", choices=CHOICES, default="unknown")
-    parser.add_argument("--write", choices=CHOICES, default="unknown")
+def _review_parser(description):
+    parser = _ArgumentParser(description=description, allow_abbrev=False)
+    parser.add_argument("--task", required=True, choices=TASKS, action=StoreOnce)
+    parser.add_argument("--read", choices=CHOICES, default="unknown", action=StoreOnce)
+    parser.add_argument("--write", choices=CHOICES, default="unknown", action=StoreOnce)
     parser.add_argument("--reviewed", action="store_true", help="declare human review for this local demonstration")
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = _review_parser(__doc__).parse_args()
     try:
         result = intake(args.task, args.read, args.write, reviewed=args.reviewed)
     except (InputError, OSError, ValueError):

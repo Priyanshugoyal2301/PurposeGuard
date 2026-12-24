@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 
+from purposeguard.cli_options import StoreOnce
 from purposeguard.replay import InputError, _decode, _input
 
 
@@ -107,8 +108,8 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv=None):
     parser = _Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--prior", type=Path, required=True)
-    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--prior", type=Path, required=True, action=StoreOnce)
+    parser.add_argument("--candidate", type=Path, required=True, action=StoreOnce)
     try:
         args = parser.parse_args(argv)
         result = compare(_snapshot(args.prior), _snapshot(args.candidate))

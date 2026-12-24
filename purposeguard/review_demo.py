@@ -6,7 +6,7 @@ import tempfile
 
 from purposeguard.image_catalog_trial import run_trial
 from purposeguard.metadata_benchmark import DATA, PINS
-from purposeguard.purpose_intake import CHOICES, TASKS, _ArgumentParser, intake
+from purposeguard.purpose_intake import _review_parser, intake
 from purposeguard.replay import InputError, replay
 
 SCOPE = (
@@ -59,11 +59,7 @@ def review_demo(task, read="unknown", write="unknown", *, reviewed=False):
 
 
 def main(argv=None):
-    parser = _ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--task", required=True, choices=TASKS)
-    parser.add_argument("--read", default="unknown", choices=CHOICES)
-    parser.add_argument("--write", default="unknown", choices=CHOICES)
-    parser.add_argument("--reviewed", action="store_true")
+    parser = _review_parser(__doc__)
     args = parser.parse_args(argv)
     try:
         result = review_demo(args.task, args.read, args.write, reviewed=args.reviewed)

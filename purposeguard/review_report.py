@@ -4,7 +4,7 @@ from html import escape
 from pathlib import Path
 import sys
 
-from purposeguard.purpose_intake import CHOICES, TASKS, _ArgumentParser
+from purposeguard.purpose_intake import _review_parser
 from purposeguard.render import HEAD, render_report
 from purposeguard.replay import InputError, _local
 from purposeguard.review_demo import review_demo
@@ -64,11 +64,7 @@ def render_review(outcome):
 
 
 def main(argv=None):
-    parser = _ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--task", required=True, choices=TASKS)
-    parser.add_argument("--read", default="unknown", choices=CHOICES)
-    parser.add_argument("--write", default="unknown", choices=CHOICES)
-    parser.add_argument("--reviewed", action="store_true")
+    parser = _review_parser(__doc__)
     parser.add_argument("--out", type=Path, help="create a new local HTML file; otherwise write to stdout")
     args = parser.parse_args(argv)
     try:
