@@ -59,6 +59,7 @@ Run `python -B -m purposeguard.journal_benchmark` for a [fixed-output journal co
 - [Explicit purpose intake](checkpoints/PG-PURPOSE-0001.md): choose the reviewed task and direct read/write effects; unknown or unreviewed choices do not compile a contract.
 - [Version-aware assessment identity](checkpoints/PG-ID-0001.md): changed bytes or unknown dependency identity require reassessment; matching declared scope is not authentication or a safety verdict.
 - [Controlled observer](checkpoints/PG-OBS-0001.md) and [Linux check](checkpoints/PG-OBS-0001-LINUX.md): diagnostic open attempts remain separate from completed wrapper observations.
+- [Review the two fixed lab receipt types](checkpoints/PG-VM-0009.md) with `python -B -m purposeguard.lab_receipt_review`. It checks a supplied receipt against a separately supplied expected digest and trial type. A match does **not** identify a particular guest run; the same denial receipt was seen on both ordinary Linux and the disposable guest.
 - [Simulated isolation readiness](checkpoints/PG-ISO-0001.md): offline record consistency check only; always denies launch authorization.
 - [Thesis outline](docs/09-thesis-outline.md) and [assessment lifecycle](docs/10-assessment-lifecycle.md): design and research context, including the unimplemented dedicated-guest, network and Android extensions.
 

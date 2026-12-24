@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Fixed lab receipt review](checkpoints/PG-VM-0009.md): the host checks both receipt types and compares a separate expected digest. A not-ready result remains not ready; identical checksums cannot distinguish runs. No new VM run, authenticated export, or launch permission. On ordinary Linux, 216 unit tests and all 19 fixed release checks passed. Windows verification for this checkpoint is pending.
 - [One-export evidence walkthrough](checkpoints/PG-DEMO-0002.md): the single-run demo follows one recorded write through a policy-only replay and a missing-write replay. Linux passed 201 unit tests and all 19 fixed release checks. It does not run the H1 primary comparison. Windows verification for this walkthrough is pending.
 - Completed: [offline replay](checkpoints/PG-0004.md), [provenance smoke comparison](checkpoints/PG-0005.md), and [HTML export](checkpoints/PG-UI-0001.md).
 - [Application-level pilots](checkpoints/PG-REAL-0003.md) use reviewed CSV and document workloads, not third-party collection. The CSV trials exercise public data; the document trial exercises original samples. A [pinned USGS factual GeoJSON projection](checkpoints/PG-REAL-0004.md) also runs locally with an equal-input policy comparison.
