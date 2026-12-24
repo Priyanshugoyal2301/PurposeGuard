@@ -58,3 +58,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Windows reproduction and release checks](PG-VERIFY-0003.md): 20/20 offline gates, independent hard test, H1/journal reproduction, and two actual offline browser viewports. The original Linux research and timing records remain separate. No new guest qualification.
 
 [Disposable guest descriptor control and watchdog failure](PG-VM-0012.md): one scoped ordinary-user Debian FD observation and independently confirmed cleanup. Continuing watchdog gate failed; overall qualification remains not ready.
+
+[Offline watchdog observation-model correction](PG-VM-0013.md): strict epoch, freshness, identity and deadline logic; narrow real VirtualBox recording-format compatibility; 19 focused tests, 20/20 Windows release gates, and independent final hard retest. No live supervisor or guest qualification.
