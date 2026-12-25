@@ -73,6 +73,8 @@ Use the public `python -m purposeguard replay` command for redacted argument err
 
 Add `--format html --out report.html` to the replay command for a standalone browser report. The output is local and contains no scripts or external assets. Open the generated file in a browser; its coverage and findings describe only the supplied trace.
 
+**Reproduce an evidence receipt:** `python -B -m purposeguard receipt --contract fixtures/synthetic/contracts/preview.json --manifest fixtures/synthetic/manifests/preview.json --trace fixtures/synthetic/traces/shared.jsonl --out preview.receipt.json`. Repeat with `--check preview.receipt.json` instead of `--out` to recompute and compare. It binds the exact input bytes and canonical replay report without including paths or raw trace in the receipt. A match is not authentication, containment, or a safety verdict; a matched report may contain a violation. See [the receipt guide](checkpoints/PG-RECEIPT-0001.md).
+
 Run the pinned public-data projection experiment with `python -B -m purposeguard.geojson_benchmark`. See the [experiment checkpoint](checkpoints/PG-REAL-0004.md) for actual workload commands, source provenance and limitations. The contextual reference and PurposeGuard tie on this demonstration; it is not independent real-system validation.
 
 Run the frozen staged SQLite comparison with `python -B -m purposeguard.sqlite_staged_benchmark`. It compares a real temporary two-worker relay and one-worker direct export, plus preview and policy/coverage projections. The [checkpoint](checkpoints/PG-REAL-0006.md) explains why a verified functional handoff still does not prove exact byte flow.

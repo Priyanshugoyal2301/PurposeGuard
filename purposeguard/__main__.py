@@ -15,6 +15,7 @@ COMMANDS = {
     "readiness": ("isolation_readiness", True, "Review a simulated isolation-evidence record."),
     "observer": ("attempt_trial", False, "Run the fixed attempt/outcome fixture demonstration."),
     "replay": ("replay", True, "Evaluate local recorded observations under a v1 contract."),
+    "receipt": ("evidence_receipt", True, "Create or check an offline replay evidence receipt."),
 }
 
 
