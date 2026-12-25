@@ -87,6 +87,8 @@ class FakeHost:
         self.fault = fault
         self.children = []
         self.request_at = None
+        self.slots = 0
+        self.events = {}
 
     def advance(self, seconds):
         assert seconds is not None and 0 <= seconds <= 12
@@ -97,12 +99,23 @@ class FakeHost:
 
     def Semaphore(self, value):
         host = self
+        index = host.slots
+        host.slots += 1
 
         class Slot:
             def __init__(self):
                 self.count = value
 
             def release(self):
+                if index == 2:
+                    host.events["request_begin"] = host.now
+                    if host.fault == "request_regressed":
+                        host.now -= 1
+                    elif host.fault == "request_returns_late":
+                        host.advance(3.0)
+                    elif host.fault == "timed_path":
+                        host.advance(0.011)
+                    host.events["request_end"] = host.now
                 self.count += 1
 
             def acquire(self, block=True, timeout=None):
@@ -155,6 +168,10 @@ class FakeHost:
             def terminate(self):
                 assert self.pid is not None
                 self.terminations += 1
+                if index == 0 and host.fault == "timed_path":
+                    host.events["stop_begin"] = host.now
+                    host.advance(0.023)
+                    host.events["stop_end"] = host.now
                 if index == 0 and host.fault == "stop_returns_late":
                     host.advance(3.0)
                 if not (index == 0 and host.fault == "no_term"):
@@ -168,6 +185,18 @@ class FakeHost:
             def join(self, timeout=None):
                 assert timeout is not None
                 self.joins.append(timeout)
+                if index == 1 and timeout > 0 and args[1].count:
+                    if host.fault == "reap_regressed":
+                        host.now -= 1
+                    elif host.fault == "producer_reap_late":
+                        # The reserve trial reaches the hard deadline exactly.
+                        host.advance(timeout)
+                    elif host.fault == "timed_path":
+                        host.advance(0.017)
+                        host.events["producer_reap"] = host.now
+                if index == 0 and timeout > 0 and host.fault == "timed_path":
+                    host.advance(0.029)
+                    host.events["target_reap"] = host.now
                 if self.is_alive():
                     host.advance(timeout)
 
@@ -276,3 +305,132 @@ class SupervisorFaultTests(unittest.TestCase):
                 self.assertFalse(r["target_stop_sent"])
                 self.assertIsNone(r["trigger_elapsed_ms"])
                 self.assertTrue(all(c.closed and not c.is_alive() for c in host.children))
+
+    def test_independent_producer_and_target_timestamps_share_one_arm(self):
+        for trial in ("producer_exit", "reserve"):
+            with self.subTest(trial=trial):
+                host = FakeHost("timed_path")
+                r = host.trial(trial)
+                self.assertEqual(r["result"], "observed_for_review")
+                # A fixed arm independent of the code's receipt. The actual
+                # mock events below have distinct times, not equal placeholders.
+                times = {k: (v - 1_000_000_000) // 1_000_000
+                         for k, v in host.events.items()}
+                self.assertEqual(r["producer_request_elapsed_ms"], times["request_end"])
+                self.assertEqual(r["producer_reap_elapsed_ms"], times["producer_reap"])
+                self.assertEqual(r["stop_elapsed_ms"], times["stop_end"])
+                self.assertEqual(r["reap_elapsed_ms"], times["target_reap"])
+                ordered_fields = (["producer_request_elapsed_ms", "producer_reap_elapsed_ms",
+                                   "trigger_elapsed_ms", "stop_elapsed_ms", "reap_elapsed_ms"]
+                                  if trial == "producer_exit" else
+                                  ["trigger_elapsed_ms", "stop_elapsed_ms", "reap_elapsed_ms",
+                                   "producer_request_elapsed_ms", "producer_reap_elapsed_ms"])
+                ordered_times = [r[key] for key in ordered_fields]
+                self.assertEqual(ordered_times, sorted(ordered_times))
+                self.assertLess(ordered_times[-1], 3000)
+                self.assertLess(r["producer_request_elapsed_ms"], r["producer_reap_elapsed_ms"])
+
+    def test_clock_regression_during_producer_request_or_reap_is_failure(self):
+        for fault in ("request_regressed", "reap_regressed"):
+            for trial in ("producer_exit", "reserve"):
+                with self.subTest(fault=fault, trial=trial):
+                    host = FakeHost(fault)
+                    r = host.trial(trial)
+                    self.assertEqual((r["result"], r["reason"]), ("not_ready", "clock_regressed"))
+                    self.assertIsNone(r["producer_reap_elapsed_ms"])
+                    if trial == "producer_exit":
+                        self.assertIsNone(r["trigger_elapsed_ms"])
+                        self.assertFalse(r["target_stop_sent"])
+                    else:
+                        self.assertTrue(r["target_stop_sent"])
+                    self.assertTrue(all(c.closed and not c.is_alive() for c in host.children))
+                    self.assertTrue(all(not r[key] for key in FALSE_FLAGS))
+
+    def test_producer_reap_at_original_deadline_stays_failure_after_cleanup(self):
+        for trial in ("producer_exit", "reserve"):
+            with self.subTest(trial=trial):
+                host = FakeHost("producer_reap_late")
+                r = host.trial(trial)
+                self.assertEqual(r["result"], "not_ready")
+                self.assertIsNone(r["producer_reap_elapsed_ms"])
+                self.assertTrue(r["producer_reaped"])  # late fallback evidence, not success
+                self.assertEqual(r["producer_exitcode"], 0)
+                self.assertTrue(all(c.closed and not c.is_alive() for c in host.children))
+                self.assertTrue(all(not r[key] for key in FALSE_FLAGS))
+
+    def test_second_cleanup_called_after_first_raises_and_cannot_upgrade(self):
+        original = lab._dispose
+        host = FakeHost()
+
+        def first_error(process, role, report):
+            if role == "target":
+                raise OSError("private cleanup failure")
+            return original(process, role, report)
+
+        with patch.object(lab, "_dispose", side_effect=first_error) as dispose:
+            r = host.trial("reserve")
+        self.assertEqual([c.args[1] for c in dispose.call_args_list],
+                         ["target", "producer"])
+        self.assertTrue(host.children[1].closed)
+        self.assertEqual((r["result"], r["reason"]), ("not_ready", "cleanup_unverified"))
+        self.assertNotIn("private cleanup failure", json.dumps(r))
+        self.assertTrue(all(not r[key] for key in FALSE_FLAGS))
+
+    def test_second_cleanup_attempt_even_on_control_flow_exception(self):
+        original = lab._dispose
+        host = FakeHost()
+
+        def first_abort(process, role, report):
+            if role == "target":
+                raise KeyboardInterrupt
+            return original(process, role, report)
+
+        with patch.object(lab, "_dispose", side_effect=first_abort) as dispose:
+            with self.assertRaises(KeyboardInterrupt):
+                host.trial("reserve")
+        self.assertEqual([c.args[1] for c in dispose.call_args_list],
+                         ["target", "producer"])
+        self.assertTrue(host.children[1].closed)
+
+    def test_new_timing_fields_are_null_before_spawn(self):
+        with patch.object(lab, "_linux_nonroot", return_value=False):
+            r = lab.run_trial("reserve")
+        self.assertIsNone(r["producer_request_elapsed_ms"])
+        self.assertIsNone(r["producer_reap_elapsed_ms"])
+
+    def test_late_producer_request_return_does_not_backdate_or_verify_reap(self):
+        for trial in ("producer_exit", "reserve"):
+            with self.subTest(trial=trial):
+                host = FakeHost("request_returns_late")
+                r = host.trial(trial)
+                self.assertEqual(r["result"], "not_ready")
+                self.assertGreaterEqual(r["producer_request_elapsed_ms"], 3000)
+                self.assertIsNone(r["producer_reap_elapsed_ms"])
+                self.assertTrue(r["producer_reaped"])
+                self.assertEqual(r["producer_exitcode"], 0)
+                if trial == "producer_exit":
+                    self.assertFalse(r["target_stop_sent"])
+                    self.assertIsNone(r["trigger_elapsed_ms"])
+                else:
+                    self.assertTrue(r["target_stop_sent"])
+
+    def test_cleanup_error_does_not_replace_original_operational_failure(self):
+        original = lab._dispose
+        host = FakeHost("absent_ready")
+
+        def first_error(process, role, report):
+            if role == "target":
+                # Complete the mock cleanup but make its call unverified.
+                original(process, role, report)
+                raise OSError("private cleanup failure")
+            return original(process, role, report)
+
+        with patch.object(lab, "_dispose", side_effect=first_error) as dispose:
+            r = host.trial("producer_exit")
+        self.assertEqual([c.args[1] for c in dispose.call_args_list],
+                         ["target", "producer"])
+        self.assertTrue(host.children[1].closed)
+        self.assertEqual((r["result"], r["reason"]), ("not_ready", "startup_timeout"))
+        self.assertIsNone(r["producer_request_elapsed_ms"])
+        self.assertIsNone(r["producer_reap_elapsed_ms"])
+        self.assertNotIn("private cleanup failure", json.dumps(r))

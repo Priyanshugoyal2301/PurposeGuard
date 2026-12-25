@@ -48,6 +48,7 @@ def _report(trial):
                 target_ready=False, producer_ready=False,
                 target_alive_at_trigger=None, producer_alive_at_trigger=None,
                 trigger_elapsed_ms=None, stop_elapsed_ms=None, reap_elapsed_ms=None,
+                producer_request_elapsed_ms=None, producer_reap_elapsed_ms=None,
                 target_stop_sent=False, target_exitcode=None, producer_exitcode=None,
                 target_reaped=False, producer_reaped=False, vm_touched=False,
                 launch_authorized=False, stop_authorized=False, qualification_ready=False)
@@ -80,6 +81,21 @@ def _join_before(process, end, reason, clock):
     return code, observed
 
 
+def _request_producer_exit(producer, exit_request, report, arm, end, clock):
+    if not producer.is_alive():
+        raise _Failure("premature_exit")
+    _remaining(end, "producer_exit_unverified", clock)
+    exit_request.release()
+    # Record observed return and later observed reap, not asserted causation.
+    requested = clock()
+    report["producer_request_elapsed_ms"] = (requested - arm) // MS
+    code, reaped = _join_before(producer, end, "producer_exit_unverified", clock)
+    report.update(producer_reaped=True, producer_exitcode=code,
+                  producer_reap_elapsed_ms=(reaped - arm) // MS)
+    if code != 0:
+        raise _Failure("producer_exit_unverified")
+
+
 def _drive(target, producer, exit_request, report, arm, clock=None):
     """Use only the exact two ready, owned children; never accept external IDs."""
     if clock is None:
@@ -88,11 +104,7 @@ def _drive(target, producer, exit_request, report, arm, clock=None):
     if not target.is_alive() or not producer.is_alive():
         raise _Failure("premature_exit")
     if report["trial"] == "producer_exit":
-        exit_request.release()
-        code, _ = _join_before(producer, latest, "producer_exit_unverified", clock)
-        report.update(producer_reaped=True, producer_exitcode=code)
-        if code != 0:
-            raise _Failure("producer_exit_unverified")
+        _request_producer_exit(producer, exit_request, report, arm, latest, clock)
     else:
         while True:
             if not target.is_alive() or not producer.is_alive():
@@ -126,13 +138,7 @@ def _drive(target, producer, exit_request, report, arm, clock=None):
     if code != -signal.SIGTERM:
         raise _Failure("target_stop_unverified")
     if report["trial"] == "reserve":
-        if not producer.is_alive():
-            raise _Failure("premature_exit")
-        exit_request.release()
-        code, _ = _join_before(producer, hard, "producer_exit_unverified", clock)
-        report.update(producer_reaped=True, producer_exitcode=code)
-        if code != 0:
-            raise _Failure("producer_exit_unverified")
+        _request_producer_exit(producer, exit_request, report, arm, hard, clock)
 
 
 def _dispose(process, role, report):
@@ -206,8 +212,19 @@ def run_trial(trial):
     except HOST_ERRORS:
         report["reason"] = "host_error"
     finally:
-        target_clean = _dispose(target, "target", report)
-        producer_clean = _dispose(producer, "producer", report)
+        target_clean = producer_clean = False
+        try:
+            try:
+                target_clean = _dispose(target, "target", report)
+            except HOST_ERRORS:
+                pass
+        finally:
+            # Even an unexpected failure disposing the target must not skip
+            # the independent cleanup attempt on the other owned child.
+            try:
+                producer_clean = _dispose(producer, "producer", report)
+            except HOST_ERRORS:
+                pass
     if completed and target_clean and producer_clean:
         report.update(result="observed_for_review", reason=trial)
     elif completed:
