@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Windows verification of three watchdog checkpoints](checkpoints/PG-VERIFY-0004.md): exact restored 12-commit candidate passed 20/20 fixed checks, hard 80 focused + 86 independent boundary + 13 CLI checks; 387 discovery, only two permitted platform skips. No live VM test.
 - [Actual fixed owned-process supervision rehearsal](checkpoints/PG-VM-0017.md): on ordinary non-root Linux, one frozen producer-exit and one short reserve trial observed exact benign child termination and both reaps; 387/387 Linux unit tests, 20/20 fixed gates, 303/303 independent hard cases. No VM touched; original Windows verification and live no-workload watchdog remain open.
 - [Fixed synthetic running-to-shutdown watchdog handoff](checkpoints/PG-VM-0016.md): five deterministic offline cases via actual Python CLI, 368/368 Linux units, 20/20 fixed gates, 296/296 independent hard-test cases. All authority flags false; no VM or host action. Cloud-only pending Windows and live running-state qualification.
 - [Offline running-state and shutdown review](checkpoints/PG-VM-0015.md): three separately reviewed components, 353/353 ordinary-Linux unit tests, 20/20 release gates, 351/351 independent hard-test cases. Cloud-only; live Windows and running-VM loss/stop/deadline gates remain open. No workload or VM lifecycle action.
