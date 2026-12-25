@@ -11,13 +11,27 @@ From the repository root, using Python and the pinned development requirement, r
 python -B -m purposeguard compare --walkthrough --out walkthrough.html
 ```
 
-Open the new file in your browser, or open the [checked-in walkthrough](demo/PurposeGuard-Comparison-Dashboard.html) without running Python. The command creates a **new** file and refuses to replace one. One fixed benign image export actually runs. With the recorded write allowed, the output rule conforms on this trace. Replay the **same event** under deny and it violates the rule. Keep the allow rule but withhold the write observation in a partial replay and the answer is **inconclusive**, not a pass. The research panel quotes a separate, previously frozen comparison; this command does not rerun it. See the [demonstration guide](docs/13-demo-walkthrough.md) and the [walkthrough verification record](checkpoints/PG-DEMO-0002.md).
+Open the new file in your browser. Without Python, open `demo/PurposeGuard-Comparison-Dashboard.html` from a local checkout. GitHub's [file view](demo/PurposeGuard-Comparison-Dashboard.html) shows the source, not the rendered dashboard. Choose a fresh output name on each run; the command never replaces an existing report.
 
-## Verified status (December 24, 2026)
+Follow the **write** across the three panels:
+
+| Panel | What changed? | What the reviewer learns |
+| --- | --- | --- |
+| Recorded export | A fixed benign image task actually reads the image and writes its dimensions. | **Conforms:** the recorded write was allowed for export. |
+| Change the policy | The same recorded events are replayed against a deny rule. No second export runs. | **Violation:** the report points to the disallowed write. |
+| Remove an observation | A partial replay omits the write, retaining the original allow rule. | **Inconclusive:** an unobserved write is not proof that no write happened. |
+
+Compare the [blocked guided export](demo/PurposeGuard-Guided-Blocked.html): the guided demo refuses to start its own task when a required write is denied. Unlike the deny replay, it has **no execution and no findings**. The dashboard's research panel quotes a separate frozen comparison; it does not rerun it. See the [demo guide](docs/13-demo-walkthrough.md) for how to present the evidence.
+
+## Verified checkpoint: December 25, 2026
+
+[PG-VERIFY-0004](checkpoints/PG-VERIFY-0004.md) records 20/20 offline checks on Windows for the restored candidate `1935a3d`. Discovery found 387 tests; two Linux-only tests are skipped on Windows. The [ordinary-Linux checkpoint](checkpoints/PG-VM-0017.md) recorded 387/387 passing there. The fixed Linux process rehearsal was **not** a running-VM test. Live supervision and shutdown of a disposable VM must be verified before any further guest workload. For subsequent work, use the [project state](PROJECT_STATE.md) and [checkpoint index](checkpoints/README.md).
+
+### Earlier verification: December 24, 2026
 
 - **20/20 fixed offline verification checks passed on Windows** at the exact cloud candidate also verified on Linux. The Windows H1 and journal reproductions returned 26/26 and 25/25 exact results per method; final Windows hard testing and both offline viewport sizes passed. See [the Windows verification record](checkpoints/PG-VERIFY-0003.md). The prior Linux timing/guest results retain their limited scope.
 
-### Verified status (December 23, 2026)
+### Earlier verification: December 23, 2026
 
 - **18/18 fixed offline verification checks** passed on Windows and ordinary development Linux at [2f672d1](https://github.com/Priyanshugoyal2301/PurposeGuard/commit/2f672d12725f757e76bede6ec7452732d23dbe58). The separate Windows unit run logged **135/135** before one timeout regression was added; the corrected full gate includes the unit suite. [Exact verification record](checkpoints/PG-VERIFY-0002.md).
 - The [historical 55-test checkpoint](checkpoints/PG-REAL-0005.md) at [b3856c1](https://github.com/Priyanshugoyal2301/PurposeGuard/commit/b3856c15352aff7b0fdaefdb15e9bbaa2f76815c) was a collection of automated regression checks, not 55 applications or independent workloads. For example, [ZIP tests](https://github.com/Priyanshugoyal2301/PurposeGuard/blob/b3856c15352aff7b0fdaefdb15e9bbaa2f76815c/tests/test_archive_trial.py) check actual preview/export, inventory-only behavior, and changed input rejection; [PGM tests](https://github.com/Priyanshugoyal2301/PurposeGuard/blob/b3856c15352aff7b0fdaefdb15e9bbaa2f76815c/tests/test_image_catalog_trial.py) check no output on preview, correct fixed dimensions on export, and no export on invalid headers. The same observed export is re-evaluated under deny without a second write. Both PurposeGuard and the contextual reference matched the 12 frozen metadata-pilot endpoints; no detection advantage was shown.
@@ -75,7 +89,7 @@ To check the same small image task with and without PurposeGuard, run `python -B
 - [Controlled observer](checkpoints/PG-OBS-0001.md) and [Linux check](checkpoints/PG-OBS-0001-LINUX.md): diagnostic open attempts remain separate from completed wrapper observations.
 - Review the [round-trip and file-size lab receipts](checkpoints/PG-VM-0009.md), the [file-descriptor receipt](checkpoints/PG-VM-0010.md), or the [fixed timeout receipt](checkpoints/PG-VM-0011.md) with `python -B -m purposeguard.lab_receipt_review`. It checks a supplied receipt against a separately supplied expected digest and trial type. A match does **not** identify a particular guest run; the same denial receipt was seen on both ordinary Linux and the disposable guest.
 - [Simulated isolation readiness](checkpoints/PG-ISO-0001.md): offline record consistency check only; always denies launch authorization.
-- [Thesis outline](docs/09-thesis-outline.md) and [assessment lifecycle](docs/10-assessment-lifecycle.md): design and research context, including the unimplemented dedicated-guest, network and Android extensions.
+- [Thesis outline](docs/09-thesis-outline.md) and [assessment lifecycle](docs/10-assessment-lifecycle.md): design and research context, including the limits of the dedicated-guest experiments and the planned network and Android extensions.
 
 Do not install or run arbitrary third-party software in this prototype. Real isolation and an independently verified broader workload evaluation remain separate gates.
 
@@ -93,6 +107,6 @@ Open the generated [guided preview](demo/PurposeGuard-Guided-Preview.html), [gui
 
 The [working thesis manuscript](docs/12-thesis-draft.md) and [reproducibility record](docs/11-reproducibility-record.md) summarize the measured evidence and remaining qualification gates.
 
-Run "python -m purposeguard --help" for the unified offline CLI. The familiar fixed module commands remain available. The full Windows regression gate passed 109 tests and 17 checks at a6eb673; see the source checkpoints for scope.
+Run `python -m purposeguard --help` for the unified offline CLI. The fixed module commands used in older checkpoints remain available to reproduce those results.
 
 Run "python -m purposeguard metadata" for the fixed installed-package [metadata-only candidate](checkpoints/PG-STATIC-0001.md). It reads declared metadata without importing the target and grants no permissions or contract. The historical static-intake checkpoint recorded 114 tests and 18/18 offline gates; see the dated verified status above for subsequent regression evidence. Neither result establishes isolation.
