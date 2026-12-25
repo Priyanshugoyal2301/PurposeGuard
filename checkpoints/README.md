@@ -74,3 +74,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Reserve-dispatch deadline evidence](PG-VM-0018.md): 10/10 focused, 226/226 independent QA, 369/369 security, 608/608 hard cases and 20/20 offline Windows gates. No live qualification or authority.
 
 [Independent emergency guardian sibling rehearsal](PG-VM-0019.md): actual Linux owned-process exit witness and fresh post-reap response; 410/410 tests, 20/20 fixed gates, 433/433 hard cases. Synthetic off only; Windows and real VM qualification pending.
+
+[Offline evidence receipt](PG-RECEIPT-0001.md): deterministic exact-byte input and canonical report commitments with local recomputation; 421/421 Linux tests, 20/20 gates and 233/233 independent hard checks. No authentication or safety verdict.
