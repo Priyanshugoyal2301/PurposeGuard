@@ -70,3 +70,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Actual fixed owned-process supervision rehearsal](PG-VM-0017.md): two actual ordinary-Linux benign process trials, observed producer exit and short reserve, exact owned target termination and both reaps; 387/387 Linux units, 20/20 release gates and independent hard-test pass. No VM qualification.
 
 [Windows verification of three watchdog checkpoints](PG-VERIFY-0004.md): 12 restored commits, full 20/20 Windows offline gates, 80 focused, 86 independent boundary and 13 actual CLI checks; no VM qualification.
+
+[Reserve-dispatch deadline evidence](PG-VM-0018.md): 10/10 focused, 226/226 independent QA, 369/369 security, 608/608 hard cases and 20/20 offline Windows gates. No live qualification or authority.

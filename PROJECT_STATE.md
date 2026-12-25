@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Reserve-dispatch deadline evidence](checkpoints/PG-VM-0018.md): Windows 10/10 focused, 226/226 independent QA, 369/369 security, 608/608 final hard-test cases and 20/20 release gates. Pure retrospective review; no VM operations. Next: independently sustained emergency guardian powered-off path, then actual running-clone supervision.
 - [Windows verification of three watchdog checkpoints](checkpoints/PG-VERIFY-0004.md): exact restored 12-commit candidate passed 20/20 fixed checks, hard 80 focused + 86 independent boundary + 13 CLI checks; 387 discovery, only two permitted platform skips. No live VM test.
 - [Actual fixed owned-process supervision rehearsal](checkpoints/PG-VM-0017.md): on ordinary non-root Linux, one frozen producer-exit and one short reserve trial observed exact benign child termination and both reaps; 387/387 Linux unit tests, 20/20 fixed gates, 303/303 independent hard cases. No VM touched; original Windows verification and live no-workload watchdog remain open.
 - [Fixed synthetic running-to-shutdown watchdog handoff](checkpoints/PG-VM-0016.md): five deterministic offline cases via actual Python CLI, 368/368 Linux units, 20/20 fixed gates, 296/296 independent hard-test cases. All authority flags false; no VM or host action. Cloud-only pending Windows and live running-state qualification.
