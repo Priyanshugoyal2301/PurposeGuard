@@ -1,6 +1,6 @@
 # PG-VM-0021A: review of supplied Windows query-ownership evidence
 
-**Frozen prerequisite, not a measured Windows run.** [PG-VM-0020](PG-VM-0020.md) used a synthetic off fixture. [PG-VM-0014](PG-VM-0014.md) measured queries to a different temporary clone, since removed. Neither established the lifetime of a query owned by a guardian that can die during process creation. This checkpoint reviews supplied evidence in memory only. No OS, controller, process launch, CLI, clock, randomness, file, network, VM action, publication or change to earlier protocols.
+**Reviewed offline prerequisite; not a measured Windows run.** [PG-VM-0020](PG-VM-0020.md) used a synthetic off fixture. [PG-VM-0014](PG-VM-0014.md) measured queries to a different temporary clone, since removed. Neither established the lifetime of a query owned by a guardian that can die during process creation. This checkpoint reviews supplied evidence in memory only. No OS, controller, process launch, CLI, clock, randomness, file, network, VM action, publication or change to earlier protocols.
 
 ## Binding and chronology
 
@@ -29,3 +29,21 @@ Sources: [Windows process creation attributes](https://learn.microsoft.com/en-us
 ## Predeclared acceptance
 
 Positive exact three-ticket record; independently settled observational/client-exit negatives without further grants; truncated/doubled/swapped/stale records; typed, bounded targets/epochs/tickets/QPC/roles; true post-join token and new client creation; ambiguous process creation, identity, shutdown or EOF; gate-before-count race, repeated/wrong counts or handles, insufficient spacing, late query or overall deadline; untrusted payload redaction and all authority false. Independent exact-candidate review before lock. No real operating-system or VM result is part of this checkpoint.
+
+## Exact candidate results
+
+Frozen executable candidate `c3f2a8d434aff8c1b05f9b78b15e7799f054a019`; source blob `f372b90782dc48dc955587ff28719e91946d3b27`; test blob `2f4892922d4392af714b173dc35a78993583a05d`. Its public Python interface consumes only inert typed records and emits fixed, redacted review dispositions. The independent final hard tester approved the exact candidate without source/test changes.
+
+| Review or regression | Actual result |
+| --- | --- |
+| New repository test methods | 10/10 |
+| Independent normal evaluations | 1,470/1,470 on each Linux Python 3.12 and 3.13 |
+| Independent final hard evaluations | 2,352/2,352 distinct evaluations on each of those interpreters |
+| Full Linux Python 3.12.16 unit discovery | 544/544, no skips |
+| Fixed offline release checks | 22/22 |
+
+The counts repeated across interpreters are not additional independent samples. These are offline program and evidence-shape checks, not live process, controller, guest, or cohort measurements, and not Windows verification. They do not resolve the historical guest-safety failure. Native job/handle ownership, including real interruption paths and a separately authorized benign no-VM rehearsal, remains a hard prerequisite.
+
+## Source distribution refresh (PG-PACK-0002)
+
+The preceding 326-path inventory intentionally excluded this checkpoint, model and tests. In this narrowly scoped refresh, add exactly those three reviewed regular files to the sorted inventory and update its integrity pin, without changing the frozen model or test bytes or expanding the released workspace. All eight prior intentionally excluded paths stay excluded. Verify a deterministic pair of builds, archive member hashes and exact Git bytes, then validate the independently unpacked kit with its fixed offline release checks. Record the archive's originating checkout and its actual results separately to avoid a self-referential archive hash. No deployment or publication is implied.

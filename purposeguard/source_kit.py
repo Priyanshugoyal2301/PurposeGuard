@@ -13,7 +13,7 @@ import zipfile
 
 _ROOT = Path(__file__).absolute().parent.parent
 _INVENTORY = "release/source-kit-files.json"
-_PIN = "4cf2661d1b3e0b8b959f306f988d9217ef9d80fa0349151c595cd31a59c85734"
+_PIN = "6c33ae3975f3abcad744fe7e5aed19f0aa76982948a5c2b3f28eee76b56c48cf"
 _MANIFEST = "MANIFEST.json"
 _MAX_FILES = 512
 _MAX_MEMBER = 512 * 1024

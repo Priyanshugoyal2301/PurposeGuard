@@ -98,3 +98,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Staged audit-cost experiment](PG-PERF-0002.md): four cells, 96 blocks/384 measured arms, 521 Linux tests, 21/21 release checks, 2,842 independent hard assertions. Signed within-block differences retained; no new holdout, isolated stage cost or comparative speed claim. Windows correctness-only verification passed (519 applicable tests, two expected skips, 21/21 gates).
 
 [External cohort declaration intake](PG-EVAL-0006.md): pinned synthetic structure-only verification with 8 fictional cases and exact direct/unified receipt; 534 Linux tests, 22/22 gates, 867 independent hard assertions. No actual external data or license/independence qualification. Windows pending.
+
+[Offline query-ownership prerequisite](PG-VM-0021A.md): fixed typed transcript review, Linux 544 unit tests, 22/22 gates and 2,352 distinct independent hard evaluations per Linux interpreter. No native Windows process/job binding, controller or VM action; actual benign-child rehearsal remains a separate prerequisite.
