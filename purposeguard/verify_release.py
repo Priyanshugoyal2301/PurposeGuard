@@ -193,6 +193,10 @@ def _checks(smoke_only):
     yield "audit_cost_check_only", ("purposeguard.audit_overhead", "--check-only"), 0, lambda text: (
         (report := json.loads(text))["status"] == "functional_checks_passed" and report["timed"] is False
     )
+    # The staged-cost experiment is never measured by the release verifier.
+    yield "audit_stage_cost_check_only", ("purposeguard.audit_stage_cost", "--check-only"), 0, lambda text: (
+        json.loads(text) == {"status": "functional_checks_passed", "timed": False}
+    )
     yield "witness_score_only", ("purposeguard.witness_benchmark", "--score-only"), 0, lambda text: (
         (report := json.loads(text))["timed"] is False and report["failures"] == []
         and isinstance(report["cases"], list) and len(report["cases"]) == 10
