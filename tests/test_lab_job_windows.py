@@ -27,6 +27,8 @@ class Fake:
         self.calls = []
         self.fault = {}
         self.arch = (0,0x8664)
+        self.current = 0xffffffffffffffff
+        self.drive = 3
         self.elevation = 0
         self.in_job = 0
         self.opened = {}
@@ -47,7 +49,7 @@ class Fake:
 
     def GetCurrentProcess(self):
         self._call("GetCurrentProcess")
-        return 0xffffffffffffffff  # pseudo-handle, never closed
+        return self.current  # exact pseudo-handle, never closed
 
     def IsWow64Process2(self,current,process,native):
         f=self._call("IsWow64Process2",current)
@@ -89,6 +91,10 @@ class Fake:
         buffer.value = self.exe_path if module is None else self.dll_path
         return len(buffer.value)
 
+    def GetDriveTypeW(self, root):
+        f=self._call("GetDriveTypeW",root)
+        return self.drive if f is None else f
+
     def CreateFileW(self, path, access, share, attrs, disposition, flags, template):
         f = self._call("CreateFileW", path, access, share, attrs, disposition, flags, template)
         if f is not None:
@@ -119,9 +125,12 @@ class Fake:
         v = ptr._obj
         v.dwFileAttributes = self.info_flags
         v.nNumberOfLinks = self.links
+        v.nFileSizeHigh = 0
         v.nFileSizeLow = len(self.files[self.opened[handle]])
         v.dwVolumeSerialNumber = 5
+        v.nFileIndexHigh = 0
         v.nFileIndexLow = handle
+        v.ftLastWriteTime.dwHighDateTime = 0
         v.ftLastWriteTime.dwLowDateTime = 12
         return 1
 
@@ -189,7 +198,7 @@ class NativeSourceTests(unittest.TestCase):
         self.assertEqual(m.BASIC_ACCOUNTING.TotalProcesses.offset, 36)
         self.assertEqual(m.FILE_INFORMATION.nFileIndexLow.offset, 48)
         expected = {"GetCurrentProcess","IsWow64Process2","GetModuleHandleW","GetModuleFileNameW",
-                    "GetSystemWindowsDirectoryW","CreateFileW","GetFileInformationByHandle",
+                    "GetSystemWindowsDirectoryW","GetDriveTypeW","CreateFileW","GetFileInformationByHandle",
                     "GetFinalPathNameByHandleW","ReadFile","WriteFile","CloseHandle",
                     "GetHandleInformation","SetHandleInformation","CreatePipe","PeekNamedPipe",
                     "CreateJobObjectW","SetInformationJobObject","QueryInformationJobObject","DuplicateHandle",
@@ -228,6 +237,7 @@ class NativeSourceTests(unittest.TestCase):
         opens = [args for name,args in f.calls if name == "CreateFileW"]
         self.assertEqual(opens,[(EXE,0x80000000,1,None,3,0x00200000,None),
                                 (DLL,0x80000000,1,None,3,0x00200000,None)])
+        self.assertEqual([a for n,a in f.calls if n=="GetDriveTypeW"],[(EXE[:3],),(DLL[:3],)])
         self.assertIn(("OpenProcessToken",(0xffffffffffffffff,8)),f.calls)
         self.assertIn(("GetModuleHandleW",("python311.dll",)), f.calls)
         lease.close(f,l)
@@ -364,6 +374,124 @@ class NativeSourceTests(unittest.TestCase):
             verify(f,l)
         self.assertEqual(sum(n=="ReadFile" for n,_ in f.calls),1)
         self.assertEqual(f.closed,[101,201])
+
+    def test_exact_current_pseudo_handle_and_fixed_drive_class_only(self):
+        for value in (None, 0, 187, -1, True, 2**64-2, object()):
+            f,l=Fake(),m._Ledger();f.current=value
+            with self.assertRaisesRegex(m._Failure,"current_process_unverified"):
+                verify(f,l)
+            self.assertEqual([n for n,_ in f.calls],["GetCurrentProcess"])
+            self.assertFalse(l.owners)
+        for drive in (0,1,2,4,5,6,7,True,3.0,None):
+            f,l=Fake(),m._Ledger();f.drive=drive
+            with self.assertRaisesRegex(m._Failure,"image_drive_unverified"):
+                verify(f,l)
+            self.assertNotIn("CreateFileW",[n for n,_ in f.calls])
+            self.assertEqual(f.closed,[101])
+
+    def test_success_without_explicitly_written_zero_outputs_is_negative(self):
+        class Arch(Fake):
+            def IsWow64Process2(self,current,process,native):
+                self._call("IsWow64Process2",current)
+                out(native,0x8664)
+                return 1
+        class Token(Fake):
+            def GetTokenInformation(self, token, kind, ptr, size, returned):
+                self._call("GetTokenInformation",token,kind,size)
+                out(returned,size)
+                return 1
+        class TokenLength(Fake):
+            def GetTokenInformation(self,token,kind,ptr,size,returned):
+                ptr._obj.TokenIsElevated=0
+                return 1
+        class Job(Fake):
+            def IsProcessInJob(self,current,job,ptr):
+                self._call("IsProcessInJob",current,job)
+                return 1
+        class Flags(Fake):
+            def GetHandleInformation(self,handle,ptr):
+                self._call("GetHandleInformation",handle)
+                return 1
+        class ReadCount(Fake):
+            def ReadFile(self,handle,buffer,request,count,overlapped):
+                self._call("ReadFile",handle,request,overlapped)
+                return 1
+        class EOFCount(Fake):
+            def ReadFile(self,handle,buffer,request,count,overlapped):
+                if self.offsets[handle] == len(self.files[self.opened[handle]]):
+                    self._call("ReadFile",handle,request,overlapped)
+                    return 1
+                return super().ReadFile(handle,buffer,request,count,overlapped)
+        for cls,reason in ((Arch,"architecture_unverified"),(Token,"token_unverified"),
+                           (TokenLength,"token_unverified"),(Job,"parent_job_unverified"),
+                           (Flags,"image_handle_unverified"),(ReadCount,"image_read_unverified"),
+                           (EOFCount,"image_size_unverified")):
+            with self.subTest(case=cls.__name__):
+                f,l=cls(),m._Ledger()
+                with self.assertRaisesRegex(m._Failure,reason):
+                    verify(f,l)
+
+    def test_partial_file_info_cannot_equal_default_buffer(self):
+        class Partial(Fake):
+            def GetFileInformationByHandle(self, handle, ptr):
+                v=ptr._obj
+                v.dwFileAttributes=0x80
+                v.nNumberOfLinks=1
+                v.nFileSizeHigh=0
+                v.nFileSizeLow=len(self.files[self.opened[handle]])
+                return 1
+        f,l=Partial(),m._Ledger()
+        with self.assertRaisesRegex(m._Failure,"image_identity_unverified"):
+            verify(f,l)
+        self.assertEqual(f.closed,[101,201])
+        for field in ("dwVolumeSerialNumber","nFileIndexHigh","nFileIndexLow",
+                      "nFileSizeHigh","nFileSizeLow","dwFileAttributes","nNumberOfLinks",
+                      "writeHigh","writeLow"):
+            class Omit(Fake):
+                def GetFileInformationByHandle(self,handle,ptr):
+                    result=super().GetFileInformationByHandle(handle,ptr)
+                    v=ptr._obj
+                    if field=="writeHigh":
+                        v.ftLastWriteTime.dwHighDateTime=0xffffffff
+                    elif field=="writeLow":
+                        v.ftLastWriteTime.dwLowDateTime=0xffffffff
+                    else:
+                        setattr(v,field,0xffffffff)
+                    return result
+            f,l=Omit(),m._Ledger()
+            with self.assertRaisesRegex(m._Failure,"image_identity_unverified"):
+                verify(f,l)
+
+    def test_unproven_return_exceptions_redacted_sticky_no_later_close_or_retry(self):
+        private_message="PRIVATE diagnostic must not be reported"
+        for exc_type in (TypeError,OverflowError,c.ArgumentError,AttributeError,KeyError,
+                         ZeroDivisionError,RuntimeError,OSError,KeyboardInterrupt,Exception):
+            for pairs in (2,1):
+                f,l=Fake(),m._Ledger()
+                l.begin("image"); first=l.adopt(201)
+                l.begin("image"); second=l.adopt(202)
+                f.fault["CloseHandle"]=exc_type(private_message)
+                owners=(first,second) if pairs==2 else (first,)
+                with self.assertRaisesRegex(m._Failure,"^cleanup_unverified$") as err:
+                    l.close_known(f,owners)
+                self.assertNotIn(private_message,str(err.exception))
+                self.assertTrue(l.unavailable)
+                self.assertTrue(first.close_pending)
+                self.assertFalse(second.close_pending)
+                self.assertEqual([first.value,second.value],[201,202])
+                self.assertEqual(f.calls,[("CloseHandle",(201,))])
+                with self.assertRaisesRegex(m._Failure,"^cleanup_unverified$"):
+                    l.close_known(f,(second,))
+                self.assertEqual(f.calls,[("CloseHandle",(201,))])
+                with self.assertRaisesRegex(m._Failure,"actor_unavailable"):
+                    l.call(f.GetCurrentProcess)
+                self.assertEqual(f.calls,[("CloseHandle",(201,))])
+            f,l=Fake(),m._Ledger();f.fault["GetModuleHandleW"]=exc_type(private_message)
+            with self.assertRaisesRegex(m._Failure,"^native_return_unverified$"):
+                l.call(f.GetModuleHandleW,"python311.dll")
+            self.assertTrue(l.unavailable)
+            with self.assertRaisesRegex(m._Failure,"actor_unavailable"):
+                l.call(f.GetCurrentProcess)
 
     def test_partial_creation_never_adopts_ambiguous_output_or_retries(self):
         for status, proc, thread, expected in ((1, 10, 20,(10,20)),

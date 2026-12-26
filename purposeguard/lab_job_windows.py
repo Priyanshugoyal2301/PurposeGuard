@@ -105,6 +105,7 @@ _KERNEL = (
     ("GetModuleHandleW", H, (LPCWSTR,)),
     ("GetModuleFileNameW", DWORD, (H, LPWSTR, DWORD)),
     ("GetSystemWindowsDirectoryW", DWORD, (LPWSTR, DWORD)),
+    ("GetDriveTypeW", DWORD, (LPCWSTR,)),
     ("CreateFileW", H, (LPCWSTR, DWORD, DWORD, c.POINTER(SECURITY_ATTRIBUTES), DWORD, DWORD, H)),
     ("GetFileInformationByHandle", BOOL, (H, c.POINTER(FILE_INFORMATION))),
     ("GetFinalPathNameByHandleW", DWORD, (H, LPWSTR, DWORD, DWORD)),
@@ -209,7 +210,7 @@ class _Bindings:
                     fn.restype = result
                     fn.argtypes = args
                     setattr(self, name, fn)
-        except (AttributeError, TypeError, ValueError, OSError):
+        except (Exception, KeyboardInterrupt):
             raise _Failure("native_binding_unverified") from None
 
 
@@ -220,7 +221,7 @@ def _load_native():
     try:
         return _Bindings(c.WinDLL("kernel32.dll", use_last_error=True, winmode=_LOAD_SYSTEM32),
                          c.WinDLL("advapi32.dll", use_last_error=True, winmode=_LOAD_SYSTEM32))
-    except (OSError, AttributeError, TypeError, ValueError):
+    except (Exception, KeyboardInterrupt):
         raise _Failure("native_binding_unverified") from None
 
 
@@ -243,7 +244,12 @@ class _Owned:
     def close(self, api):
         _require(_handle(self.value) and not self.close_pending, "close_unverified")
         self.close_pending = True
-        result = api.CloseHandle(self.value)
+        try:
+            result = api.CloseHandle(self.value)
+        except (Exception, KeyboardInterrupt):
+            # The call/return relationship is unproven. Preserve the handle
+            # and close_pending, and never propagate raw native diagnostics.
+            raise _Failure("native_return_unverified") from None
         # Only a correctly typed native return resolves close_pending.
         # Known returned FALSE preserves the local handle; ambiguous return
         # must not lead to a second close of a possibly reused handle.
@@ -283,7 +289,7 @@ class _Ledger:
         _require(not self.unavailable, "actor_unavailable")
         try:
             return fn(*args)
-        except (OSError, RuntimeError, ValueError, TypeError, OverflowError, c.ArgumentError, KeyboardInterrupt):
+        except (Exception, KeyboardInterrupt):
             self.unavailable = True
             raise _Failure("native_return_unverified") from None
 
@@ -293,15 +299,19 @@ class _Ledger:
             if self.unavailable:
                 failure = True
                 break
-            if owner is None or owner.value is None:
+            if owner is None:
                 continue
-            _require(any(x is owner for x in self.owners), "owner_unverified")
+            _require(type(owner) is _Owned and any(x is owner for x in self.owners), "owner_unverified")
             try:
-                owner.close(api)
-            except (_Failure, OSError, RuntimeError, ValueError, KeyboardInterrupt):
+                if owner.value is not None:
+                    owner.close(api)
+            except _Failure:
                 failure = True
                 if owner.close_pending:
                     self.unavailable = True
+            except (Exception, KeyboardInterrupt):
+                failure = True
+                self.unavailable = True
         if failure:
             raise _Failure("cleanup_unverified")
 
@@ -341,9 +351,25 @@ def _final_path(api, ledger, handle, basename):
     return _local_path(buffer.value[4:], basename)
 
 
+_DWORD_CANARY = 0xFFFFFFFF
+
+
 def _info(api, ledger, h):
     info = FILE_INFORMATION()
-    _require(_bool(ledger.call(api.GetFileInformationByHandle, h, c.byref(info)))
+    # Some filesystems return partial information. No unwritten zero/default
+    # buffer is evidence of identity or unchanged file metadata.
+    c.memset(c.byref(info), 0xFF, c.sizeof(info))
+    _require(_bool(ledger.call(api.GetFileInformationByHandle, h, c.byref(info))),
+             "image_identity_unverified")
+    parts = (info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow,
+             info.nFileSizeHigh, info.nFileSizeLow,
+             info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime,
+             info.dwFileAttributes, info.nNumberOfLinks)
+    _require(all(n != _DWORD_CANARY for n in parts)
+             and info.dwVolumeSerialNumber != 0
+             and (info.nFileIndexHigh or info.nFileIndexLow)
+             and (info.ftLastWriteTime.dwHighDateTime or info.ftLastWriteTime.dwLowDateTime)
+             and info.dwFileAttributes != 0
              and not info.dwFileAttributes & (0x10 | 0x40 | 0x400 | 0x1000 | 0x40000 | 0x400000)
              and info.nNumberOfLinks == 1, "image_identity_unverified")
     size = (info.nFileSizeHigh << 32) + info.nFileSizeLow
@@ -357,12 +383,12 @@ def _hash_pinned(api, ledger, h, expected_size):
     buffer = c.create_string_buffer(65536)
     while remaining:
         request = min(remaining, len(buffer))
-        count = DWORD()
+        count = DWORD(_DWORD_CANARY)
         _require(_bool(ledger.call(api.ReadFile, h, buffer, request, c.byref(count), None))
                  and count.value == request, "image_read_unverified")
         digest.update(buffer.raw[:count.value])
         remaining -= count.value
-    end = DWORD()
+    end = DWORD(_DWORD_CANARY)
     _require(_bool(ledger.call(api.ReadFile, h, buffer, 1, c.byref(end), None)) and end.value == 0,
              "image_size_unverified")
     return digest.hexdigest()
@@ -377,11 +403,15 @@ def _open_image(api, ledger, path, basename, expected_size, expected_hash):
              and re.fullmatch("[0-9a-f]{64}", expected_hash),
              "image_pin_unverified")
     _local_path(path, basename)
+    # Coarse locality check of only the independently derived image drive
+    # root. DRIVE_FIXED is not physical backing/filesystem authentication.
+    drive = ledger.call(api.GetDriveTypeW, path[:3])
+    _require(type(drive) is int and drive == 3, "image_drive_unverified")
     ledger.begin("pinned_image")
     raw = ledger.call(api.CreateFileW, path, 0x80000000, 1, None, 3, 0x00200000, None)
     owner = ledger.adopt(raw)
     try:
-        flags = DWORD()
+        flags = DWORD(_DWORD_CANARY)
         _require(_bool(ledger.call(api.GetHandleInformation, owner.value, c.byref(flags))) and flags.value == 0,
                  "image_handle_unverified")
         _require(ntpath.normcase(_final_path(api, ledger, owner.value, basename)) == ntpath.normcase(path),
@@ -395,22 +425,31 @@ def _open_image(api, ledger, path, basename, expected_size, expected_hash):
     return owner
 
 
+def _current_process(api, ledger):
+    current = ledger.call(api.GetCurrentProcess)
+    # The documented current pseudo-handle is (HANDLE)-1. For the exact x64
+    # ABI c_void_p returns its unsigned value. Validate the returned value;
+    # never synthesize a handle to use in place of the kernel return.
+    _require(type(current) is int and current == 2**64 - 1, "current_process_unverified")
+    return current
+
+
 def _native_architecture(api, ledger):
-    process, native = WORD(), WORD()
-    _require(_bool(ledger.call(api.IsWow64Process2, ledger.call(api.GetCurrentProcess),
+    process, native = WORD(0xFFFF), WORD(0xFFFF)
+    _require(_bool(ledger.call(api.IsWow64Process2, _current_process(api, ledger),
                               c.byref(process), c.byref(native)))
              and process.value == 0 and native.value == 0x8664, "architecture_unverified")
 
 
 def _non_elevated(api, ledger):
     token = H()
-    current = ledger.call(api.GetCurrentProcess)
+    current = _current_process(api, ledger)
     ledger.begin("token")
     _require(_bool(ledger.call(api.OpenProcessToken, current, 8, c.byref(token))),
              "token_unverified")
     owner = ledger.adopt(token.value)
     try:
-        elevation, returned = TOKEN_ELEVATION(), DWORD()
+        elevation, returned = TOKEN_ELEVATION(_DWORD_CANARY), DWORD(_DWORD_CANARY)
         _require(_bool(ledger.call(api.GetTokenInformation, owner.value, 20, c.byref(elevation),
                                                c.sizeof(elevation), c.byref(returned)))
                  and returned.value == c.sizeof(elevation) and elevation.TokenIsElevated == 0,
@@ -420,8 +459,8 @@ def _non_elevated(api, ledger):
 
 
 def _outside_parent_job(api, ledger):
-    member = BOOL()
-    _require(_bool(ledger.call(api.IsProcessInJob, ledger.call(api.GetCurrentProcess), None, c.byref(member)))
+    member = BOOL(-(2**31))
+    _require(_bool(ledger.call(api.IsProcessInJob, _current_process(api, ledger), None, c.byref(member)))
              and member.value == 0, "parent_job_unverified")
 
 
@@ -440,6 +479,16 @@ def _verify_pin(api, pin, ledger):
     _require(_pin_valid(pin), "activation_pin_absent")
     _require(type(ledger) is _Ledger and not ledger.owners and ledger.pending is None
              and not ledger.unavailable, "acquisition_unverified")
+    try:
+        return _verify_pin_owned(api, pin, ledger)
+    except _Failure:
+        raise
+    except (Exception, KeyboardInterrupt):
+        ledger.unavailable = True
+        raise _Failure("native_return_unverified") from None
+
+
+def _verify_pin_owned(api, pin, ledger):
     _native_architecture(api, ledger)
     _non_elevated(api, ledger)
     _outside_parent_job(api, ledger)
