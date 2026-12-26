@@ -116,3 +116,5 @@ The [working thesis manuscript](docs/12-thesis-draft.md) and [reproducibility re
 Run `python -m purposeguard --help` for the unified offline CLI. The fixed module commands used in older checkpoints remain available to reproduce those results.
 
 Run "python -m purposeguard metadata" for the fixed installed-package [metadata-only candidate](checkpoints/PG-STATIC-0001.md). It reads declared metadata without importing the target and grants no permissions or contract. The historical static-intake checkpoint recorded 114 tests and 18/18 offline gates; see the dated verified status above for subsequent regression evidence. Neither result establishes isolation.
+
+**Compare two recorded runs under the same contract:** use the offline `run-compare` command to distinguish changed rule verdicts from missing coverage. It preserves separate evidence witnesses for each recording and does not establish source identity, equivalent capture or software safety. See [comparison walkthrough](checkpoints/PG-COMPARE-0001.md) for a concrete example.

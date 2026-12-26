@@ -19,6 +19,7 @@ COMMANDS = {
     "schema-demo": ("schema_validation_trial", True, "Run a fixed benign local JSON Schema validation workflow."),
     "schema-report": ("schema_review_report", True, "Render a fixed benign schema workflow as offline HTML."),
     "source-kit": ("source_kit", True, "Create or check an offline reproducibility source kit."),
+    "run-compare": ("run_comparison", True, "Compare two recorded runs under one shared contract."),
 }
 
 
