@@ -9,6 +9,7 @@ COMMANDS = {
     "report": ("review_report", True, "Render the guided review as offline HTML."),
     "compare": ("compare_dashboard", False, "Render the fixed same-trace policy comparison."),
     "identity": ("assessment_identity", True, "Compare local assessment identity records."),
+    "identity-files": ("identity_files", True, "Check selected file bytes against declared assessment hashes."),
     "verify": ("verify_release", True, "Run fixed offline regression checks."),
     "purpose": ("purpose_intake", False, "Review explicit fixture choices and draft a v1 contract."),
     "metadata": ("static_intake", True, "Suggest a review task from fixed installed metadata."),
