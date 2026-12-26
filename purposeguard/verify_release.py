@@ -235,6 +235,20 @@ def _checks(smoke_only):
         and result["candidate"]["permissions"] == {"read": "unknown", "write": "unknown", "network": "unknown"}
     )
 
+    yield "cohort_declaration_rehearsal", ("purposeguard", "cohort-intake", "--manifest", "benchmark/cohort-intake-v1/rehearsal.json"), 0, _cohort_rehearsal
+
+
+def _cohort_rehearsal(text):
+    expected = {"schema_version": "1.0", "status": "declaration_valid_for_review_only",
+                "scope": "synthetic_rehearsal", "manifest_sha256": "332c7eb46940d3ea6c9d673b7ee64bf92f6f1e96bd87a31aff1f70f96487d8e4",
+                "development_groups": 1, "holdout_groups": 2, "holdout_cases": 8,
+                "cell_counts": {"allow.complete": 2, "allow.partial": 2, "deny.complete": 2, "deny.partial": 2},
+                "outcome_counts": {"conforms_on_observed_trace": 2, "violation": 3, "inconclusive": 3},
+                "source_authenticated": False, "license_verified": False, "independence_verified": False,
+                "reviewer_authenticated": False, "execution_authorized": False, "study_qualified": False}
+    return text.strip() == json.dumps(expected, sort_keys=True, separators=(",", ":"))
+
+
 def verify(smoke_only=False):
     results = []
     with tempfile.TemporaryDirectory(prefix="purposeguard-verify-") as scratch:

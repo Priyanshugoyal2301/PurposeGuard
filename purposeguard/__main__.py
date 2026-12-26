@@ -13,6 +13,7 @@ COMMANDS = {
     "assessment-record": ("assessment_record", True, "Check measured identity and record local replay evidence."),
     "verify": ("verify_release", True, "Run fixed offline regression checks."),
     "purpose": ("purpose_intake", False, "Review explicit fixture choices and draft a v1 contract."),
+    "cohort-intake": ("cohort_intake", True, "Review a declared benchmark cohort without scoring or execution."),
     "metadata": ("static_intake", True, "Suggest a review task from fixed installed metadata."),
     "readiness": ("isolation_readiness", True, "Review a simulated isolation-evidence record."),
     "observer": ("attempt_trial", False, "Run the fixed attempt/outcome fixture demonstration."),

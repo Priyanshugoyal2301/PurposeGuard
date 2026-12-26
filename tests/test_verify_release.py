@@ -43,6 +43,22 @@ class VerifyReleaseTests(unittest.TestCase):
             self.assertFalse(validate('{"status":"failed","timed":false}'))
             self.assertFalse(validate('{"status":"functional_checks_passed","timed":false,"extra":true}'))
 
+    def test_cohort_gate_is_fixed_and_requires_review_only_counts(self):
+        import subprocess
+        import sys
+        for smoke_only in (False, True):
+            calls = [row for row in _checks(smoke_only) if row[0] == "cohort_declaration_rehearsal"]
+            self.assertEqual(len(calls), 1)
+            name, args, code, validate = calls[0]
+            self.assertEqual((name, args, code), ("cohort_declaration_rehearsal", ("purposeguard", "cohort-intake", "--manifest", "benchmark/cohort-intake-v1/rehearsal.json"), 0))
+            output = subprocess.check_output([sys.executable, "-B", "-m", *args], cwd=ROOT).decode("ascii")
+            self.assertTrue(validate(output))
+            for old, new in (("\"development_groups\":1", "\"development_groups\":true"),
+                             ("\"study_qualified\":false", "\"study_qualified\":true"),
+                             ("synthetic_rehearsal", "external_candidate")):
+                self.assertIn(old, output)
+                self.assertFalse(validate(output.replace(old, new)))
+
     @patch("purposeguard.verify_release.subprocess.run")
     def test_only_exact_unit_discovery_gets_extended_timeout(self, run):
         checks = list(_checks(False))
