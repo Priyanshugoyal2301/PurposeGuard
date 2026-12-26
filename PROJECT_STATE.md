@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Actual pinned JSON Schema validation workflow](checkpoints/PG-REAL-0008.md): four ordinary-Linux real executions (valid/invalid × preview/export), exact 45/62-byte exports, two replay-only deny views, P and B2 18/18 matched paired rule results each. 431/431 Linux units, 20/20 gates, 68/68 hard checks. Explicit wrapper capture only; Windows and broader qualification pending.
 - [Offline evidence receipt](checkpoints/PG-RECEIPT-0001.md): new public `receipt` CLI binds exact selected input bytes to the canonical replay report, verifies references without raw trace disclosure, and distinguishes a match from safety. Linux 421/421 units, 20/20 gates, independent hard 233/233. Windows filesystem/verification pending.
 - [Independent emergency guardian sibling rehearsal](checkpoints/PG-VM-0019.md): one actual non-root Linux pidfd witness followed by fresh post-reap guardian response, both owned children reaped cleanly; 410/410 Linux tests, 20/20 release gates, 433/433 final hard cases. Off state is synthetic; no actual Windows, VM, or actuator qualification.
 - [Reserve-dispatch deadline evidence](checkpoints/PG-VM-0018.md): Windows 10/10 focused, 226/226 independent QA, 369/369 security, 608/608 final hard-test cases and 20/20 release gates. Pure retrospective review; no VM operations. Next: independently sustained emergency guardian powered-off path, then actual running-clone supervision.
