@@ -100,3 +100,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [External cohort declaration intake](PG-EVAL-0006.md): pinned synthetic structure-only verification with 8 fictional cases and exact direct/unified receipt; 534 Linux tests, 22/22 gates, 867 independent hard assertions. No actual external data or license/independence qualification. Windows pending.
 
 [Offline query-ownership prerequisite](PG-VM-0021A.md): fixed typed transcript review, Linux 544 unit tests, 22/22 gates and 2,352 distinct independent hard evaluations per Linux interpreter. No native Windows process/job binding, controller or VM action; actual benign-child rehearsal remains a separate prerequisite.
+
+[Mock-only at-creation job-binding prerequisite](PG-VM-0021B.md): fixed x64 layout and symbolic resource/call plan, 555 Linux unit tests, 22/22 gates and 3,970 independent hard evaluations per Linux interpreter after correction of an unavailable-actor cleanup issue. No native implementation, Windows measurement or controller/VM action; the 329-file distribution remains pinned to the earlier checkpoint.

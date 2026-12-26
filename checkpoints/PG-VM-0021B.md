@@ -1,6 +1,6 @@
 # PG-VM-0021B: mock-only at-creation job ownership prerequisite
 
-**Prospective implementation checkpoint, no Windows/child measurement.** Base `6aec6e45fe28e1563c9a71854b673350c2b8cb63`; builds on [PG-VM-0021A](PG-VM-0021A.md). This milestone exercises the fixed native-call ordering, ABI contract and application handle ownership with strictly in-memory scripted responses. It is not an additional VM observation, and it does not implement or resolve a live native kernel binding. No OS process, guest, controller, host scan, PID selection, executable path input, arbitrary arguments, termination, or network is available. No CLI; no dynamic DLL loader. The existing reviewed source inventory remains unchanged pending a separately reviewed distribution refresh.
+**Reviewed mock-only implementation checkpoint; no Windows/child measurement.** Base `6aec6e45fe28e1563c9a71854b673350c2b8cb63`; builds on [PG-VM-0021A](PG-VM-0021A.md). This milestone exercises the fixed native-call ordering, ABI contract and application handle ownership with strictly in-memory scripted responses. It is not an additional VM observation, and it does not implement or resolve a live native kernel binding. No OS process, guest, controller, host scan, PID selection, executable path input, arbitrary arguments, termination, or network is available. No CLI; no dynamic DLL loader. The existing reviewed source inventory remains unchanged pending a separately reviewed distribution refresh.
 
 ## Frozen future question
 
@@ -35,3 +35,21 @@ Positive exact sequence and layout/offset checks; independently test each call f
 Sources: [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw), [attribute list initialization](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-initializeprocthreadattributelist), [creation attributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute), [job rights](https://learn.microsoft.com/en-us/windows/win32/procthread/job-object-security-and-access-rights), [job limit structure](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_extended_limit_information), [accounting structure](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_accounting_information), [membership](https://learn.microsoft.com/en-us/windows/win32/api/jobapi/nf-jobapi-isprocessinjob), [QPC](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps). See the pinned 0021A sources for ownership limitations.
 
 Numeric process-creation attribute identifiers are derived from the [Microsoft Win32 SDK header](https://raw.githubusercontent.com/microsoft/win32metadata/main/generation/WinSDK/RecompiledIdlHeaders/um/WinBase.h). Actual BOOL returns and output state are distinct: a failed query with an empty or unchanged buffer, a failed membership call or an unverified wait can never satisfy the corresponding success gate.
+
+## Exact reviewed candidate results
+
+Initial mock candidate `75d675f8a287566a42e4042b129662c69bbb0961` was rejected by independent review. A cleanup loop could continue modelling successful operations for a guardian that had been reported lost or an actor whose earlier invocation had not returned, understating unresolved ownership despite a failed trial. The corrected candidate `e9525dac06a9e0069667bb461acea51571d142c1` latches the actor unavailable before any subsequent call; guardian loss also blocks the guardian even if reported by the recorder. A positively returned FALSE close is distinct: independently safe subsequent close attempts may still occur, without treating the failed handle as closed. The same independent reviewer retested the original blocker and the corrected exact candidate. The separate final hard tester approved that exact corrected source and test revision.
+
+| Check | Actual outcome |
+| --- | --- |
+| Source blob | `1c0c8405fa7c008c14550c822d2807a7c3c7184a` |
+| Test blob | `4d2c3b0064ca676f14b2110f5098141b0dbeb47d` |
+| Focused mock test methods | 11/11 on Linux Python 3.12 and 3.13 |
+| Independent normal review | 1,976 distinct scenarios, 2,050 invocations on each interpreter |
+| Separate independent final hard gate | 3,970/3,970 inert evaluations on each interpreter; 117 x64 representation oracle checks |
+| Full Linux Python 3.12.16 unit discovery | 555/555, no skips |
+| Fixed offline release checks | 22/22, exit 0 |
+
+The same cases on two interpreters are repeat verification, not twice as many distinct trials. The final review confirmed the module contains no dynamic loader, actual native process or kernel API call path. Neither the fixed program specification nor a native guardian/client process was launched. These results are mock orchestration, ABI representation and ownership-state regressions, not Windows verification, authenticated evidence, cleanup of a real process, source authenticity, guest safety or permission to act. Actual Windows native binding and cooperative cleanup must be separately independently reviewed, then one separately authorized fixed benign no-VM child rehearsal must be preregistered and performed before any actual controller observation. Running-clone and guest qualification remain blocked.
+
+The reproducible 329-file kit from PG-VM-0021A is deliberately still pinned to packaging snapshot `4b2bb15dc4156f117744b4299db77100bafaaff1`. It is not the latest full source tree and excludes this mock checkpoint, implementation and tests. No new distribution was rebuilt or published here.
