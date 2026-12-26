@@ -1,0 +1,1 @@
+Dependency fixture helper-a: plain text, revision 1.

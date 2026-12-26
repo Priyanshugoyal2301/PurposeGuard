@@ -1,0 +1,3 @@
+# Hash-pinned fixture bytes: prevent automatic line-ending conversion.
+*.json -text
+*.txt -text

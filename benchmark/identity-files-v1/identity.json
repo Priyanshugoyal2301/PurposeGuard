@@ -1,0 +1,35 @@
+{
+  "component": {
+    "artifact_sha256": "a2f6500a741a2ec5a101b750d2e0e0a3f8dd37d8cd25fb2873cfd17e84dcf247",
+    "name": "preview-example",
+    "version": "1.0"
+  },
+  "contract": {
+    "id": "formatter.preview",
+    "sha256": "f85e418b87f42bcb32c49c62948fe1a1b2cc464f884e9453ccd1f0f971763fd1",
+    "version": "0.1.0"
+  },
+  "dependencies": [
+    {
+      "artifact_sha256": "d51255202dc35adc95a77edcea072732823b29fee4874e2486fb32ba6e406729",
+      "name": "helper-a",
+      "version": "1.0"
+    },
+    {
+      "artifact_sha256": "5fc315b262efd0ad88bc98ee3654ee98fda6e36278d4f414cf277045924562b0",
+      "name": "helper-b",
+      "version": "1.0"
+    }
+  ],
+  "dependencies_complete": true,
+  "environment_sha256": "a5423efbcc05c1d85e6af5f9594a91adfdbbab5133510d9849b23997c7088a46",
+  "evaluator": {
+    "build_sha256": "7f4946c2327ceb34367d04736f097fee0887ed3718310c37b2e2a7729bc5b577",
+    "version": "1.0"
+  },
+  "schema_version": "1.0",
+  "workflow": {
+    "definition_sha256": "de8c27317b6b3ebd948adfd6e3ce7ff04b34916ab913b2f0dfda3ee3207e7cbd",
+    "id": "preview"
+  }
+}
