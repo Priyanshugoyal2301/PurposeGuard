@@ -3,6 +3,7 @@
 Read this file first after any pause or handoff. Update it before closing a checkpoint.
 
 ## Current snapshot
+- [Side-by-side recorded-run review](checkpoints/PG-UI-0005.md): static actual CLI-produced HTML presents changed verdicts, independent evidence/coverage and exact fingerprints. 476/476 Linux unit tests, 20/20 gates, 179/179 independent final hard cases on both interpreters. Semantic DOM and CSS reviewed; actual browser and Windows pending.
 - [Same-contract recorded-run comparison](checkpoints/PG-COMPARE-0001.md): compares prior/current observed verdicts and separate witnesses from two replayed recordings; one actual bundled fixture change demonstrated, 462/462 Linux units, 20/20 release gates and 175/175 independent hard cases on both interpreters. Windows pending; no safety or cross-run event identity certification.
 - [Offline reproducibility source kit](checkpoints/PG-PACK-0001.md): exact reviewed 288-file ZIP, repeat byte parity, checked against Git and verified unpacked without Git metadata using preinstalled dependency. 453/453 Linux units, 20/20 gates, 266/266 final hard cases across two interpreters. No authentication, installation, deployment or Windows verification.
 - [Offline real-dependency reviewer report](checkpoints/PG-UI-0004.md): new `schema-report` HTML command and checked-in example; separates validity, wrapper health, actual evidence and policy-only replay. 439/439 Linux tests, 20/20 gates, 2,095 independent hard checks. Semantic/contrast/CSS reviewed; actual Windows/browser viewport checks remain open.
