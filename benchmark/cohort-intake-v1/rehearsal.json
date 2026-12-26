@@ -1,0 +1,104 @@
+{
+  "cohort_id": "synthetic-cohort-rehearsal",
+  "development": [
+    {
+      "ancestry": "synthetic-ancestry-dev",
+      "artifact_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "family": "synthetic-dev"
+    }
+  ],
+  "holdout": [
+    {
+      "ancestry": "synthetic-ancestry-a",
+      "artifact_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "cases": [
+        {
+          "capture_completeness": "complete",
+          "case_id": "synthetic-a-allow-complete",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000020",
+          "expected_authorization": "allow",
+          "expected_verdict": "conforms_on_observed_trace",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000030",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000010"
+        },
+        {
+          "capture_completeness": "partial",
+          "case_id": "synthetic-a-allow-partial",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000021",
+          "expected_authorization": "allow",
+          "expected_verdict": "inconclusive",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000031",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000011"
+        },
+        {
+          "capture_completeness": "complete",
+          "case_id": "synthetic-a-deny-complete",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000022",
+          "expected_authorization": "deny",
+          "expected_verdict": "violation",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000012"
+        },
+        {
+          "capture_completeness": "partial",
+          "case_id": "synthetic-a-deny-partial",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000023",
+          "expected_authorization": "deny",
+          "expected_verdict": "violation",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000033",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000013"
+        }
+      ],
+      "family": "synthetic-holdout-a",
+      "license_receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000006",
+      "provenance_receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000004"
+    },
+    {
+      "ancestry": "synthetic-ancestry-b",
+      "artifact_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+      "cases": [
+        {
+          "capture_completeness": "complete",
+          "case_id": "synthetic-b-allow-complete",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+          "expected_authorization": "allow",
+          "expected_verdict": "conforms_on_observed_trace",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000034",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000014"
+        },
+        {
+          "capture_completeness": "partial",
+          "case_id": "synthetic-b-allow-partial",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+          "expected_authorization": "allow",
+          "expected_verdict": "inconclusive",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000035",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+        },
+        {
+          "capture_completeness": "complete",
+          "case_id": "synthetic-b-deny-complete",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000026",
+          "expected_authorization": "deny",
+          "expected_verdict": "violation",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000036",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000016"
+        },
+        {
+          "capture_completeness": "partial",
+          "case_id": "synthetic-b-deny-partial",
+          "contract_sha256": "0000000000000000000000000000000000000000000000000000000000000027",
+          "expected_authorization": "deny",
+          "expected_verdict": "inconclusive",
+          "oracle_sha256": "0000000000000000000000000000000000000000000000000000000000000037",
+          "workflow_sha256": "0000000000000000000000000000000000000000000000000000000000000017"
+        }
+      ],
+      "family": "synthetic-holdout-b",
+      "license_receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
+      "provenance_receipt_sha256": "0000000000000000000000000000000000000000000000000000000000000005"
+    }
+  ],
+  "schema_version": "1.0",
+  "scope": "synthetic_rehearsal"
+}
