@@ -761,7 +761,7 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertTrue(f.g.failed)
         f=Fixture();f.through_ack()
         f.w.pipes[0]["data"].extend(b"partial")
-        f.g.stdout.poll(f.gc,f.g.client.stdout_read)
+        f.g.poll_capture()  # real authorized role transition, not direct stream drain
         accepted=bytes(f.g.stdout.data)
         extra=owner(f.gl,"stdout_read",f.w.add(2,"read",f.w.pipes[1],value=777))
         before=len(f.w.calls)
@@ -836,19 +836,21 @@ class NativeHandoffTests(unittest.TestCase):
 
     def test_wait_requested_timeout_uses_final_sample_no_stale_budget(self):
         for remaining,wanted in ((1500,1),(1000,0)):
-            f=Fixture()
+            f=Fixture();f.through_capture()
+            f.g.accept_finish(f.deliver(1,f.r.settle(f.deliver(2,f.g.seal()))))
             f.w.guardian["done"]=True
+            original_handle=f.guardian.value
             ticks=iter((ARM+9*FREQ, ARM+10*FREQ-remaining,ARM+10*FREQ-remaining+1))
-            def qpc(p):out(p,next(ticks));return 1
+            def qpc(p):out(p,next(ticks,f.rc.last+1));return 1
             f.r_api.QueryPerformanceCounter=qpc
             f.rc.sample() # prior preparatory sample is deliberately stale
-            f.rc.wait(f.guardian,"guardian_process")
+            self.assertIsNone(f.r.finish_guardian())
             waits=[args for r,n,args in f.w.calls if r==1 and n=="WaitForSingleObject"]
-            self.assertEqual(waits[-1],(f.guardian.value,wanted))
+            self.assertEqual(waits[-1],(original_handle,wanted))
         f=Fixture()
         f.r_api.QueryPerformanceCounter=lambda p:(out(p,f.rc.last-1) or 1)
         before=sum(n=="WaitForSingleObject" for _,n,_ in f.w.calls)
-        with self.assertRaises(m._Failure):f.rc.wait(f.guardian,"guardian_process")
+        with self.assertRaises(m._Failure):f.r.grant()
         self.assertEqual(sum(n=="WaitForSingleObject" for _,n,_ in f.w.calls),before)
 
     def test_overlong_fixed_command_rejected_before_child_resource_creation(self):
@@ -964,15 +966,16 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertEqual(len(f.w.calls),before)
             self.assertEqual(first.value,value)
             self.assertFalse(first.closed)
-        # Even a known independent child exit is not permission to release
-        # the recorder duplicate before the exact SEALED frame was consumed.
+        # Even an actually finished fixture child does not authorize a
+        # direct wait/exit or release before consuming the exact SEALED frame.
         f=Fixture();f.through_capture()
-        f.rc.wait(f.r.child,"child_observation")
-        f.rc.exit_code(f.r.child,"child_observation")
         before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.rc.wait(f.r.child,"child_observation")
+        with self.assertRaises(m._Failure):f.rc.exit_code(f.r.child,"child_observation")
         with self.assertRaises(m._Failure):f.rc.close_many((f.r.child,))
         self.assertEqual(len(f.w.calls),before)
         self.assertFalse(f.r.child.closed)
+        self.assertFalse(f.rc.signalled or f.rc.exit_codes)
         # Mutate the later owner just after the final otherwise-correct
         # independent account response; no earlier query witness is closed.
         f=Fixture();f.through_capture()
@@ -1144,3 +1147,146 @@ class NativeHandoffTests(unittest.TestCase):
         self.assertIsNone(f.g._active)
         self.assertIsNone(f.gc.inflight)
         self.assertIsNone(f.gl.inflight)
+
+    @staticmethod
+    def _native_trace():
+        """Actual fixed fake role route; identify each in-flight API boundary."""
+        f=Fixture();trace=[]
+        for api,clock in ((f.r_api,f.rc),(f.g_api,f.gc)):
+            original=api.event
+            def track(name,*args,api=api,clock=clock,original=original):
+                trace.append((api.role,name,clock.inflight is not None))
+                return original(name,*args)
+            api.event=track
+        assert f.finish() is None
+        return trace
+
+    def _assert_lost_boundary_stops(self,role,name,ordinal,mode):
+        f=Fixture();other=Fixture()
+        api,clock,handoff,ledger=(f.r_api,f.rc,f.r,f.rl) if role==1 else (f.g_api,f.gc,f.g,f.gl)
+        foreign_api,foreign_ledger=(other.r_api,other.rl) if role==1 else (other.g_api,other.gl)
+        original=getattr(api,name)
+        count=0;stopped=[]
+        def mutate(*args):
+            nonlocal count
+            result=original(*args)
+            count+=1
+            if count==ordinal:
+                if mode=="api":
+                    clock.api=foreign_api
+                elif mode=="api_ledger":
+                    clock.api,clock.ledger=foreign_api,foreign_ledger
+                elif mode=="all_context":
+                    self.assertIsNotNone(clock.inflight)
+                    handoff._active=clock.inflight=ledger.inflight=None
+                elif mode=="handoff":
+                    clock.handoff=None
+                stopped.append(len(f.w.calls))
+            return result
+        setattr(api,name,mutate)
+        foreign_before=len(other.w.calls)
+        with self.assertRaises(m._Failure):f.finish()
+        self.assertEqual(len(stopped),1,(role,name,ordinal,mode))
+        self.assertEqual(len(f.w.calls),stopped[0],(role,name,ordinal,mode))
+        self.assertEqual(len(other.w.calls),foreign_before,(role,name,ordinal,mode))
+        self.assertTrue(handoff.failed)
+        self.assertNotEqual(f.r.phase,"handoff_complete")
+
+    def test_every_fixed_route_qpc_site_rejects_lost_original_or_entry_action(self):
+        ordinals={};cases=0
+        for role,name,active in self._native_trace():
+            if name!="QueryPerformanceCounter":continue
+            ordinals[role]=ordinal=ordinals.get(role,0)+1
+            for mode in ("api_ledger","all_context") if active else ("api_ledger","handoff"):
+                with self.subTest(role=role,ordinal=ordinal,mode=mode):
+                    self._assert_lost_boundary_stops(role,name,ordinal,mode)
+                cases+=1
+        self.assertGreater(cases,100)
+
+    def test_native_read_probe_and_transport_returns_reject_context_loss_before_next_call(self):
+        names={"GetCurrentProcess","GetHandleInformation","QueryInformationJobObject",
+               "IsProcessInJob","GetSystemWindowsDirectoryW","WaitForSingleObject",
+               "GetExitCodeProcess","InitializeProcThreadAttributeList",
+               "PeekNamedPipe","ReadFile","WriteFile","last_error"}
+        ordinals={};cases=0
+        for role,name,active in self._native_trace():
+            if name not in names:continue
+            key=(role,name);ordinals[key]=ordinal=ordinals.get(key,0)+1
+            for mode in ("api","all_context") if active else ("api","handoff"):
+                with self.subTest(role=role,name=name,ordinal=ordinal,mode=mode):
+                    self._assert_lost_boundary_stops(role,name,ordinal,mode)
+                cases+=1
+        self.assertGreater(cases,50)
+
+    def test_capture_requires_actual_role_action_and_last_error_preserves_original_context(self):
+        f=Fixture();f.through_ack()
+        f.w.pipes[0]["data"].extend(b"unread")
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.g.stdout.poll(f.gc,f.g.client.stdout_read)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertEqual(bytes(f.w.pipes[0]["data"]),b"unread")
+        self.assertEqual(bytes(f.g.stdout.data),b"")
+        # A genuine frame EOF may need last_error, but not from a replaced
+        # API/actor, and not even on the original API after context loss.
+        f=Fixture();other=Fixture();f.w.rg["eof"]=True
+        reader=m._Reader("frame",f.gc,f.g_read)
+        original=f.g_api.PeekNamedPipe
+        def swap(*args):
+            result=original(*args);self.assertEqual(result,0)
+            f.gc.api=other.g_api
+            return result
+        f.g_api.PeekNamedPipe=swap
+        before=len(other.w.calls)
+        with self.assertRaises(m._Failure):reader.poll(f.gc,f.g_read)
+        self.assertEqual(f.w.calls[-1][:2],(2,"PeekNamedPipe"))
+        self.assertEqual(len(other.w.calls),before)
+        self.assertFalse(reader.eof)
+        self.assertIsNotNone(reader.pending_buffer)
+        # Full grant bytes delivered before context loss remain possible
+        # remote admission, never positively verified publication.
+        f=Fixture();other=Fixture();raw=f.r.grant();writer=m._FrameWrite(f.rf,raw)
+        original=f.r_api.WriteFile
+        def delivered(*args):
+            result=original(*args);f.rc.api=other.r_api;return result
+        f.r_api.WriteFile=delivered
+        before=len(other.w.calls)
+        with self.assertRaises(m._Failure):writer.write(f.rc,f.r_write)
+        self.assertEqual(f.w.calls[-1][:2],(1,"WriteFile"))
+        self.assertEqual(len(other.w.calls),before)
+        self.assertEqual(bytes(f.w.rg["data"]),raw)
+        self.assertTrue(f.r.remote_admission_possible and f.r.grant_delivery_uncertain)
+        self.assertFalse(f.rf.written)
+        self.assertIsNotNone(writer.pending_buffer)
+
+    def test_typed_wait_and_exit_require_intended_action_owner_and_receipt(self):
+        f=Fixture()
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.rc.wait(f.guardian,"guardian_process",initial=True)
+        self.assertEqual(len(f.w.calls),before)
+        f.through_capture()
+        for clock,owner,kind in ((f.rc,f.r.child,"child_observation"),(f.gc,f.g.client.process,"child_process")):
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):clock.wait(owner,kind)
+            with self.assertRaises(m._Failure):clock.exit_code(owner,kind)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertFalse(clock.signalled or clock.exit_codes)
+        # Remove a still-owned signalled witness in the last QPC before
+        # GetExitCodeProcess. Neither old numeric slot nor another handle may
+        # receive code credit, and no new call occurs after the loss.
+        f=Fixture();f.through_capture()
+        seal=f.deliver(2,f.g.seal())
+        original=f.r_api.QueryPerformanceCounter
+        before_count=[]
+        def lose_before_exit(p):
+            result=original(p)
+            if f.rc.signalled and not before_count:
+                f.rl.owners.remove(f.r.child)
+                before_count.append(len(f.w.calls))
+            return result
+        f.r_api.QueryPerformanceCounter=lose_before_exit
+        with self.assertRaises(m._Failure):f.r.settle(seal)
+        self.assertEqual(len(before_count),1)
+        self.assertEqual(len(f.w.calls),before_count[0])
+        self.assertFalse(f.rc.exit_codes)
+        self.assertFalse(f.r.child.closed)
+        self.assertFalse(f.rc.ticket_closed)

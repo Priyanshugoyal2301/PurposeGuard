@@ -716,6 +716,9 @@ class _Frames:
             raise _Failure("frame_unverified") from None
 
 
+_CAPTURE_CONTEXT = object()
+
+
 class _Clock:
     """One original raw QPC domain, exclusively bounded accepted operations."""
     def __init__(self, api, ledger, binding, role):
@@ -724,15 +727,21 @@ class _Clock:
                  and ledger.pending is None, "clock_binding")
         ledger.clock_started = True
         self.api, self.ledger, self.binding, self.role = api, ledger, binding, role
+        self._origin = (api,ledger,binding,role)
+        self._bound_handoff = None
         self.last, self.grant, self.failed, self.ticket_closed = binding.arm, None, False, False
         self.signalled, self.exit_attempted, self.exit_codes = [], [], []
+        self._signalled_context = []
         self.handoff = self.inflight = None
         self.seal_observed, self.account_stage = False, 0
         frequency = LI(-1)
         try:
-            _require(_bool(ledger.call(api.QueryPerformanceFrequency, c.byref(frequency)))
-                     and frequency.value == binding.frequency, "clock_frequency")
-            self.sample()
+            ctx = self.check_context(None)
+            custody = self._custody()
+            ok = ledger.call(api.QueryPerformanceFrequency, c.byref(frequency))
+            self.check_context(ctx,custody)
+            _require(_bool(ok) and frequency.value == binding.frequency, "clock_frequency")
+            self.sample(ctx)
         except _Failure:
             self.failed = True
             raise
@@ -740,28 +749,66 @@ class _Clock:
             self.failed = ledger.unavailable = True
             raise _Failure("clock_unverified") from None
 
-    def sample(self):
-        _require(not self.failed and not self.ledger.unavailable, "clock_unavailable")
+    def _custody(self):
+        return tuple((o,o.origin,o.value,o.kind,o.closed,o.close_pending) for o in self._origin[1].owners)
+
+    def check_context(self, expected=_CAPTURE_CONTEXT, custody=_CAPTURE_CONTEXT):
+        """Pure identity check; None is an exact neutral context, not a wildcard."""
+        api,ledger,binding,role = self._origin
+        h,ctx = self._bound_handoff,self.inflight
+        try:
+            _require(self.api is api and self.ledger is ledger and self.binding is binding
+                     and self.role == role and self.handoff is h and not self.failed
+                     and not ledger.unavailable and ledger.pending is None
+                     and ledger.pending_buffers == () and ledger.inflight is ctx
+                     and (expected is _CAPTURE_CONTEXT or ctx is expected)
+                     and all(type(o) is _Owned and o.identity_ok() and not o.close_pending
+                             for o in ledger.owners)
+                     and (custody is _CAPTURE_CONTEXT or self._custody() == custody),
+                     "clock_context_unverified")
+            if h is None:
+                _require(ctx is None and not ledger.handoff_claimed, "clock_context_unverified")
+            else:
+                h.assert_originals()
+                _require(h._active is ctx and not h.failed and not h.frames.failed,
+                         "clock_context_unverified")
+                if ctx is not None:
+                    _require(type(ctx) is _Action and ctx.owner is h, "clock_context_unverified")
+                    h.require_action(ctx.name)
+            return ctx
+        except _Failure:
+            self.failed = True
+            raise
+        except (Exception, KeyboardInterrupt):
+            self.failed = True
+            raise _Failure("clock_context_unverified") from None
+
+    def sample(self, expected=_CAPTURE_CONTEXT):
+        api,ledger,binding,role = self._origin
         result = LI(-1)
         try:
-            _require(_bool(self.ledger.call(self.api.QueryPerformanceCounter, c.byref(result)))
-                     and _tick(result.value) and self.last <= result.value
-                     and result.value-self.binding.arm+int(self.role == _G) < self.binding.frequency*10,
+            ctx = self.check_context(expected)
+            custody = self._custody()
+            ok = ledger.call(api.QueryPerformanceCounter, c.byref(result))
+            self.check_context(ctx,custody)
+            _require(_bool(ok) and _tick(result.value) and self.last <= result.value
+                     and result.value-binding.arm+int(role == _G) < binding.frequency*10,
                      "clock_unverified")
             if self.grant is not None and not self.ticket_closed:
                 _require(self.grant <= result.value
-                         and result.value-self.grant+int(self.role == _G) < self.binding.frequency*2, "ticket_deadline")
+                         and result.value-self.grant+int(role == _G) < binding.frequency*2, "ticket_deadline")
             self.last = result.value
             return self.last
         except _Failure:
             self.failed = True
             raise
         except (Exception, KeyboardInterrupt):
-            self.failed = self.ledger.unavailable = True
+            self.failed = ledger.unavailable = True
             raise _Failure("clock_unverified") from None
 
     def grant_at(self, tick):
         try:
+            self.check_context()
             _require(not self.failed and self.grant is None and not self.ticket_closed and _tick(tick)
                      and self.binding.arm <= tick <= self.last
                      and tick-self.binding.arm < self.binding.frequency*6
@@ -772,22 +819,31 @@ class _Clock:
             raise
 
     def call(self, fn, *args):
-        _require(not self.failed and not self.ledger.unavailable, "clock_unavailable")
-        self.sample()
-        value = self.ledger.call(fn, *args)
-        self.sample()
+        ctx = self.check_context()
+        ledger = self._origin[1]
+        custody = self._custody()
+        self.sample(ctx)
+        value = ledger.call(fn, *args)
+        self.check_context(ctx,custody)
+        self.sample(ctx)
         return value
 
     def error_call(self, fn, *args):
         """Capture last-error before sampling QPC or invoking another API."""
-        _require(not self.failed and not self.ledger.unavailable, "clock_unavailable")
-        self.sample()
-        result = self.ledger.call(fn, *args)
-        error = self.ledger.call(self.api.last_error) if type(result) is int and result == 0 else None
-        self.sample()
+        ctx = self.check_context()
+        api,ledger,_,_ = self._origin
+        custody = self._custody()
+        self.sample(ctx)
+        result = ledger.call(fn, *args)
+        self.check_context(ctx,custody)  # pure; no native call can disturb last-error
+        error = ledger.call(api.last_error) if type(result) is int and result == 0 else None
+        self.check_context(ctx,custody)
+        self.sample(ctx)
         return result, error
 
     def close_many(self, owners):
+        ctx = self.check_context()
+        api,ledger,_,_ = self._origin
         _require(type(self.handoff) in (_RecorderHandoff,_GuardianHandoff)
                  and type(owners) is tuple and bool(owners) and not self.failed
                  and self.ledger.pending is None and not self.ledger.unavailable, "cleanup_unverified")
@@ -807,17 +863,19 @@ class _Clock:
             # separately owned safe attempts. Identity/clock ambiguity does not.
             self.handoff.require_action(action)
             self._close_ready(owner)
-            self.sample()
+            self.sample(ctx)
             self.handoff.require_action(action)
             self._close_ready(owner)
             try:
-                self.ledger.close_known(self.api, (owner,))
+                ledger.close_known(api, (owner,))
             except _Failure:
                 first = first or "cleanup_unverified"
-            if self.ledger.unavailable or owner.close_pending:
+            if ledger.unavailable or owner.close_pending:
                 break
+            # Positive known close already updated ownership before this guard.
+            self.check_context(ctx)
             self.handoff.require_action(action)
-            self.sample()
+            self.sample(ctx)
         _require(first is None, "cleanup_unverified")
 
     def _close_ready(self, owner):
@@ -826,34 +884,84 @@ class _Clock:
         if owner.kind in ("child_process", "child_observation", "guardian_process"):
             _require(any(x is owner for x, _ in self.exit_codes), "exit_unverified")
 
+    def _wait_owner(self, ctx, owner, kind, initial):
+        self.check_context(ctx)
+        h = self._bound_handoff
+        _require(type(ctx) is _Action and ctx.owner is h and type(initial) is bool,
+                 "wait_unverified")
+        if self.role == _R:
+            if ctx.name == "_grant":
+                _require(initial and owner is h.guardian and kind == "guardian_process",
+                         "wait_unverified")
+                h._expect("base")
+            elif ctx.name == "_accept_offer":
+                _require(initial and owner is h.child is h.membership_witness and kind == "child_observation"
+                         and h.received(_OFFER)[1] == h.accepted_offer.value, "wait_unverified")
+                h._expect("observation")
+            elif ctx.name == "_settle":
+                _require(not initial and owner is h.child is h.membership_witness and kind == "child_observation"
+                         and h.frames.written and h.received(_SEALED)[1] == 0, "wait_unverified")
+                h._expect("observation")
+            elif ctx.name == "_finish_guardian":
+                _require(not initial and owner is h.guardian and kind == "guardian_process"
+                         and h.frames.written and self.ticket_closed and self.account_stage == 2,
+                         "wait_unverified")
+                h._expect("after_child")
+            else:
+                raise _Failure("wait_unverified")
+        else:
+            _require(ctx.name == "_seal" and not initial and owner is h.client.process
+                     and kind == "child_process" and h.received(_ACK)[1] == owner.value
+                     and h.stdout.eof and h.stderr.eof and not h.stdout.failed and not h.stderr.failed,
+                     "wait_unverified")
+            h._expect("capturing")
+        return self._origin[1].local(owner,kind)
+
     def wait(self, owner, kind, initial=False):
-        value = self.ledger.local(owner, kind)
+        ctx = self.check_context()
+        api,ledger,binding,role = self._origin
+        value = self._wait_owner(ctx,owner,kind,initial)
+        ctx.owner.claim("wait")
         _require(kind in ("child_process", "child_observation", "guardian_process")
                  and not any(x is owner for x in self.signalled), "wait_unverified")
         # Compute the requested timeout from the final QPC sample before
         # invoking the wait itself, not an earlier sample followed by a second
         # pre-call sample that could make the old timeout stale.
-        self.sample()
-        end = self.binding.arm + 10*self.binding.frequency
+        self.sample(ctx)
+        end = binding.arm + 10*binding.frequency
         if self.grant is not None and not self.ticket_closed:
-            end = min(end, self.grant + 2*self.binding.frequency)
-        uncertainty = 1 + int(self.role == _G)
+            end = min(end, self.grant + 2*binding.frequency)
+        uncertainty = 1 + int(role == _G)
         _require(end-self.last > uncertainty, "wait_deadline")
-        ms = 0 if initial else min(1000, (end-self.last-uncertainty)*1000//self.binding.frequency)
-        result = self.ledger.call(self.api.WaitForSingleObject, value, ms)
-        self.sample()
+        ms = 0 if initial else min(1000, (end-self.last-uncertainty)*1000//binding.frequency)
+        _require(self._wait_owner(ctx,owner,kind,initial) == value, "wait_unverified")
+        result = ledger.call(api.WaitForSingleObject, value, ms)
+        _require(self._wait_owner(ctx,owner,kind,initial) == value, "wait_unverified")
+        self.sample(ctx)
+        _require(self._wait_owner(ctx,owner,kind,initial) == value, "wait_unverified")
         expected = _WAIT_TIMEOUT if initial else _WAIT_OBJECT_0
         _require(type(result) is int and result == expected, "wait_unverified")
         if not initial:
             self.signalled.append(owner)
+            self._signalled_context.append((owner,ctx))
 
     def exit_code(self, owner, kind):
+        ctx = self.check_context()
         _require(any(x is owner for x in self.signalled)
+                 and any(x is owner and action is ctx for x,action in self._signalled_context)
                  and not any(x is owner for x in self.exit_attempted), "exit_unverified")
+        api,ledger,_,_ = self._origin
+        value = self._wait_owner(ctx,owner,kind,False)
+        ctx.owner.claim("exit_code")
         self.exit_attempted.append(owner)
         result = DWORD(_DWORD_CANARY)
-        _require(_bool(self.call(self.api.GetExitCodeProcess, self.ledger.local(owner, kind),
-                                c.byref(result))) and result.value != _DWORD_CANARY, "exit_unverified")
+        self.sample(ctx)
+        _require(self._wait_owner(ctx,owner,kind,False) == value, "exit_unverified")
+        ok = ledger.call(api.GetExitCodeProcess,value,c.byref(result))
+        _require(self._wait_owner(ctx,owner,kind,False) == value, "exit_unverified")
+        self.sample(ctx)
+        _require(self._wait_owner(ctx,owner,kind,False) == value, "exit_unverified")
+        _require(_bool(ok) and result.value != _DWORD_CANARY, "exit_unverified")
         self.exit_codes.append((owner, result.value))
         return result.value
 
@@ -870,7 +978,9 @@ class _Reader:
         self.clock, self.ledger, self.owner, self.handoff = clock, clock.ledger, owner, clock.handoff
         self.ordinal = self.handoff.frames.next if purpose == "frame" else None
         try:
+            ctx = clock.check_context()
             if purpose == "frame":
+                _require(ctx is None, "pipe_owner_unverified")
                 _require(owner is self.handoff.control_read and self.handoff.inbound_expected(),
                          "pipe_owner_unverified")
                 prior = self.handoff.control_reader
@@ -880,6 +990,7 @@ class _Reader:
                 self.handoff.control_reader = self
             else:
                 _require(type(self.handoff) is _GuardianHandoff and self.handoff.client is not None
+                         and type(ctx) is _Action and ctx.name == "_create_offer"
                          and owner is getattr(self.handoff.client, self.kind), "pipe_owner_unverified")
             self.handle = self.ledger.local(owner, self.kind)
         except _Failure:
@@ -895,6 +1006,7 @@ class _Reader:
                      and self.handoff.inbound_expected(), "pipe_owner_unverified")
             self.handoff.expect_inbound()
         else:
+            self.handoff.require_action("_poll_capture")
             _require(self.handoff.phase == "capture" and getattr(self.handoff, self.purpose) is self,
                      "pipe_owner_unverified")
             self.handoff._expect("capturing")
@@ -906,14 +1018,22 @@ class _Reader:
         try:
             _require(not self.eof and not self.failed and not self.taken, "pipe_unavailable")
             self._identity(clock, owner)
+            ctx = clock.check_context()
+            _require(self.purpose != "frame" or ctx is None, "pipe_owner_unverified")
+            api = clock._origin[0]
+            custody = clock._custody()
             h = self.handle
             available = DWORD(_DWORD_CANARY)
             self.pending_buffer = (available,)
-            clock.sample()
+            clock.sample(ctx)
             self._identity(clock, owner)
-            ok = self.ledger.call(clock.api.PeekNamedPipe, h, None, 0, None, c.byref(available), None)
-            err = self.ledger.call(clock.api.last_error) if type(ok) is int and ok == 0 else None
-            clock.sample()
+            ok = self.ledger.call(api.PeekNamedPipe, h, None, 0, None, c.byref(available), None)
+            clock.check_context(ctx,custody)
+            self._identity(clock, owner)  # pure guards before native last-error
+            err = self.ledger.call(api.last_error) if type(ok) is int and ok == 0 else None
+            clock.check_context(ctx,custody)
+            self._identity(clock, owner)
+            clock.sample(ctx)
             self._identity(clock, owner)
             if type(ok) is int and ok == 0 and type(err) is int and err == _BROKEN_PIPE:
                 _require(self.purpose != "frame" or len(self.data) == _CAPS["frame"], "frame_eof")
@@ -928,10 +1048,12 @@ class _Reader:
                 return
             buf, count = c.create_string_buffer(n), DWORD(_DWORD_CANARY)
             self.pending_buffer = (buf, count)
-            clock.sample()
+            clock.sample(ctx)
             self._identity(clock, owner)
-            result = self.ledger.call(clock.api.ReadFile, h, buf, n, c.byref(count), None)
-            clock.sample()
+            result = self.ledger.call(api.ReadFile, h, buf, n, c.byref(count), None)
+            clock.check_context(ctx,custody)
+            self._identity(clock, owner)
+            clock.sample(ctx)
             self._identity(clock, owner)
             _require(_bool(result) and 0 < count.value <= n, "pipe_read_unverified")
             self.data.extend(buf.raw[:count.value])
@@ -946,6 +1068,7 @@ class _Reader:
 
     def frame(self):
         try:
+            self.clock.check_context(None)
             self._identity(self.clock, self.owner)
         except _Failure:
             self._fail()
@@ -967,6 +1090,7 @@ class _FrameWrite:
         self.raw, self.attempted = raw, False
         self.pending_buffer = None
         try:
+            self.clock.check_context(None)
             _require(not frames.failed and not frames.write_claimed
                      and type(raw) is bytes and raw == frames.last_sent, "frame_write_unverified")
             self.handoff.validate_outbound(raw)
@@ -990,6 +1114,9 @@ class _FrameWrite:
                      and owner is self.owner and self.handoff.writer is self
                      and not self.attempted and not self.frames.failed and not self.frames.written
                      and self.ledger.local(owner, "control_write") == self.handle, "frame_write_unverified")
+            ctx = clock.check_context(None)
+            api = clock._origin[0]
+            custody = clock._custody()
             self.attempted = True
             ordinal, sender_tick = self.handoff.validate_outbound(self.raw)
             buf, count = c.create_string_buffer(self.raw, len(self.raw)), DWORD(_DWORD_CANARY)
@@ -997,7 +1124,7 @@ class _FrameWrite:
             # Claimed timestamp must be no later than our actual native QPC
             # sample. In-flight WriteFile can still deliver bytes before a
             # later return/clock failure is observed, not a non-delivery proof.
-            clock.sample()
+            clock.sample(ctx)
             _require(self.handoff.validate_outbound(self.raw) == (ordinal, sender_tick)
                      and self.ledger.local(owner, "control_write") == self.handle
                      and sender_tick <= clock.last and self.frames.grant == clock.grant, "frame_clock")
@@ -1005,8 +1132,11 @@ class _FrameWrite:
                 _require(sender_tick == clock.grant and clock.last-clock.binding.arm < 6*clock.binding.frequency,
                          "grant_deadline")
                 self.handoff.remote_admission_possible = grant_attempt = True
-            ok = self.ledger.call(clock.api.WriteFile, self.handle, buf, len(self.raw), c.byref(count), None)
-            clock.sample()
+            ok = self.ledger.call(api.WriteFile, self.handle, buf, len(self.raw), c.byref(count), None)
+            clock.check_context(ctx,custody)
+            _require(self.handoff.validate_outbound(self.raw) == (ordinal, sender_tick)
+                     and self.ledger.local(owner, "control_write") == self.handle, "frame_write_unverified")
+            clock.sample(ctx)
             _require(self.handoff.validate_outbound(self.raw) == (ordinal, sender_tick)
                      and self.ledger.local(owner, "control_write") == self.handle, "frame_write_unverified")
             if ordinal == _GRANT:
@@ -1460,6 +1590,7 @@ class _Handoff:
                  and not clock.failed and not clock.ledger.unavailable
                  and not clock.ledger.handoff_claimed and frames.handoff is None
                  and clock.handoff is None, "handoff_binding")
+        clock.check_context(None)
         clock.ledger.handoff_claimed = True
         self.clock, self.frames = clock, frames
         self._bound_clock = (clock, frames, clock.api, clock.ledger, clock.binding, frames.binding, role)
@@ -1487,7 +1618,7 @@ class _Handoff:
                  and not ledger.create_attempted and not ledger.job_setup_attempted
                  and ledger.foreign_assignment is None, "owner_inventory_unverified")
         _exact_live(ledger, self.deferred + extra)
-        frames.handoff = clock.handoff = self
+        frames.handoff = clock.handoff = clock._bound_handoff = self
 
     def remember(self, name, value):
         _require(not any(n == name for n, _ in self._originals), "owner_binding_unverified")
@@ -1644,7 +1775,7 @@ class _RecorderHandoff(_Handoff):
         clock.ledger.local(guardian, "guardian_process")
         super().__init__(clock, frames, _R, control_read, control_write, image, (guardian,))
         self.guardian, self.setup, self.query, self.child = guardian, None, None, None
-        self.accepted_offer = None
+        self.accepted_offer = self.membership_witness = None
         self.remember("guardian", guardian)
         self.negative = None
         self.remote_admission_possible = self.grant_delivery_uncertain = False
@@ -1738,6 +1869,8 @@ class _RecorderHandoff(_Handoff):
         member = BOOL(-(2**31))
         _require(_bool(c0.call(c0.api.IsProcessInJob, child_h, query_h, c.byref(member)))
                  and member.value == 1, "membership_unverified")
+        self.membership_witness = self.child
+        self.remember("membership_witness",self.child)
         c0.wait(self.child, "child_observation", initial=True)
         self._expect("observation")
         return self.frames.send(c0.last, handle=foreign)
