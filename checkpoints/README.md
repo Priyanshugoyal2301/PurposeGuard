@@ -80,3 +80,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Actual pinned JSON Schema development workflow](PG-REAL-0008.md): four real executions and two counterfactual replay views; exact summaries, P/B2 tied 18/18 rule results each, 431/431 Linux tests and 20/20 gates. No holdout, internal-library capture or VM claim.
 
 [Offline real-dependency reviewer report](PG-UI-0004.md): fresh demo HTML and pure evidence rendering, 439 Linux tests, 20/20 gates, 2,095 hard checks. DOM and CSS reviewed; actual Windows browser viewport checks pending.
+
+[Offline reproducibility source kit](PG-PACK-0001.md): 288 reviewed source files in deterministic ZIP, independent audit and unpacked-source release gates 20/20, 453 Linux units, 266 hard tests. No publisher authentication, dependency lock or production deployment.
