@@ -88,3 +88,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Side-by-side recorded-run review](PG-UI-0005.md): actual offline HTML report, 476 Linux tests, 20/20 gates, 179 independent hard checks. Browser and Windows not yet verified.
 
 [Measured local file identity](PG-ID-0002.md): actual selected bytes, explicit declared dependency names, one-byte substitution demonstration. 486 Linux tests, 20/20 gates, 224 hard cases; no authentication or runtime binding.
+
+[Integrated offline assessment record](PG-ASSESS-0001.md): measured file check plus same-contract replay receipt; 494 Linux units, 20/20 gates and 283 independent hard cases. Windows and runtime binding remain open.

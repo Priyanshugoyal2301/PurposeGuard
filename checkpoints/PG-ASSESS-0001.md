@@ -43,3 +43,25 @@ These are **expected results**, not new measurements:
 2. Verify partial, failed and violating recordings preserve their replay semantics. Check the version-B case with nonexistent manifest/trace paths as well as valid ones; no input on that branch may cause a replay read. Missing required selectors remain invalid.
 3. Test changed bytes between stages without reopening the original contract, contradictory identity labels despite matching hashes, undeclared/missing/duplicate dependencies, malformed or oversized inputs, unsafe path types, and redaction on late failure.
 4. Independently review and hard-test the frozen candidate; record full regression and release verification separately. These are developer correctness fixtures, not a holdout study, sandbox qualification, or production validation.
+
+## Verified ordinary-Linux result
+
+Frozen candidate `5a660f642e50deef6513167d848eee11a758b4aa` (implementation `377f38bdaa28b9a73958055818ff80795705838e`, tests `b0e5aca6fe10bf0b2cc226190c9aa99539f3e50e`).
+
+| Check | Actual result |
+| --- | --- |
+| Focused suite | 8/8 on Python 3.12.16 and 3.13.5 |
+| Independent protocol | 37/37 actual unified CLI scenarios and one controlled snapshot mutation; 33 overlapping module invocations also passed |
+| Independent security | 137/137 on each interpreter (including 12 public subprocess calls each) |
+| Independent final hard test | 283/283 on both interpreters (14 real public subprocess invocations each) |
+| Full unit discovery | 494/494 |
+| Fixed offline release checks | 20/20 |
+
+Repeated cases across interpreters and interfaces are not additional distinct scenarios. The final tester checked all 128 subsets of seven file changes, seven label-conflict subsets, read-once and cleanup faults, exact/over resource bounds, preserved partial/failed/violation semantics and redacted errors; no blocker.
+
+Actual independently repeated bundled example yielded:
+- Complete preview, matching file bytes: exit 0 and one scoped conform plus one violation; canonical 1,368-byte record SHA-256 `3bd68a1b99d3570a2aa6096af4f6874a47f5e0f85151c3eac2ca3e9c6e7f09fb`.
+- Partial preview with missing coverage: exit 0 and two inconclusive findings; canonical 1,367 bytes SHA-256 `df55a0a47d99dbaee4cd54032f9fdadfc5e8c0c6b4c53c10b1c475d25ba52b89`.
+- Version B one-byte substitution plus nonexistent replay paths: exit 1, only component digest mismatch, no replay receipt; canonical 862 bytes SHA-256 `ec28a90399ab4e28885aef2eecc75e208cabe790bd483f5fcc4874cb8bdf8b39`.
+
+The nested matching identity and receipt objects agree exactly with their separately computed legacy commands. The comparison verifies supplied evidence only; it neither executes a component nor establishes that it produced the trace or that it is safe. No actual Windows, VM, external network or authenticated runtime binding. The updated source-kit inventory has 313 reviewed files; candidate build/check passed (SHA-256 `4aee7273bcfadbdeb921c94e55f28f6cf688ad4dd933c4344d157554a2f1ab54`); subsequent results-only documentation changes archive bytes.

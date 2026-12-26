@@ -19,3 +19,5 @@ A prior assessment relates to the precise identified artifact and complete decla
 A limited assessment is never perpetual approval. Additional behaviors may be unobserved; preserve coverage and uncertainty and do not present a permanent safety certificate.
 
 The complementary [measured file check](../checkpoints/PG-ID-0002.md) now checks SHA-256 for explicitly selected local files against the declared identity. A changed artifact can be detected even when its version label does not change. This is not automated dependency discovery, installed-environment measurement, authentication, or binding evidence to a supervised execution; those remain future qualification work.
+
+The [integrated offline assessment record](../checkpoints/PG-ASSESS-0001.md) checks selected bytes and only then computes a receipt for supplied observations using the exact same captured contract, with consistent declared contract labels. A mismatch produces no replay receipt; a matching identity does not suppress violations or incomplete coverage. The component is not executed and the recorded observations are not bound to its runtime use.
