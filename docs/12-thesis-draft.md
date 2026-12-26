@@ -4,7 +4,7 @@
 
 **Authors, supervisor, institution, programme and submission date:** TBD.
 
-**Evaluation status:** The first project-internal source-held-out comparison (H1), its reproduction on Windows, two narrowly scoped, fixed benign guest trials, and a small paired Linux audit-cost pilot are complete. Independent external workload evaluation, broader overhead measurement and isolation qualification remain open.
+**Evaluation status:** The first project-internal source-held-out comparison (H1), its reproduction on Windows, two narrowly scoped, fixed benign guest trials, and two small paired Linux audit-cost development pilots are complete. Independent external workload evaluation, broader representative overhead measurement and isolation qualification remain open.
 
 ## Abstract
 
@@ -114,7 +114,7 @@ The [archived Windows sample](../benchmark/witness-v1/results-windows-20261222.j
 | Nine cases with 2–4 events (range across cases) | 202–489 | 99–418 | +52 to +141 |
 | One 64-event no-pair case | 7,960 | 98,187 | −90,329 |
 
-P took longer on the short cases in this sample and less time on the single 64-event no-pair case against the stated pairwise implementation. The developer host was not dedicated. This measures neither an optimal graph baseline nor end-to-end capture or review overhead; memory costs, platform variance and realistic scaling are **TBD**. See [protocol and caveats](../checkpoints/PG-EVAL-0003.md). A separate [paired audit-cost pilot](../checkpoints/PG-PERF-0001.md) measured 21 preview and 21 export pairs on one 17-byte image on ordinary shared Linux. The median added wall time for the full audit path was 2.73 ms (preview) and 2.90 ms (export); these are medians of within-pair differences. Windows subsequently reproduced the untimed functional check, not the timing measurements. This is development evidence for one small workflow, not a general performance or reviewer-effort estimate.
+P took longer on the short cases in this sample and less time on the single 64-event no-pair case against the stated pairwise implementation. The developer host was not dedicated. This measures neither an optimal graph baseline nor end-to-end capture or review overhead; memory costs, platform variance and realistic scaling are **TBD**. See [protocol and caveats](../checkpoints/PG-EVAL-0003.md). A separate [paired audit-cost pilot](../checkpoints/PG-PERF-0001.md) measured 21 preview and 21 export pairs on one 17-byte image on ordinary shared Linux. The median added wall time for the full audit path was 2.73 ms (preview) and 2.90 ms (export); these are medians of within-pair differences. Windows subsequently reproduced the untimed functional check, not the timing measurements. This is development evidence for one small workflow, not a general performance or reviewer-effort estimate. A [staged follow-up](../checkpoints/PG-PERF-0002.md) measured four nested arms (plain, capture/serialization, replay and in-memory HTML) across two fixed development families, preview/export each. For 96 balanced blocks and 384 measured arms on shared Linux, median within-block D−A was 1.30/1.38 ms for PGM preview/export and 1.65/1.58 ms for schema preview/export. Negative D−C medians in two cells and all signed quartiles are preserved; these are descriptive nested-arm contrasts, not pure component costs, a speedup, B2 timing, independent workload samples or a general performance guarantee. Independent verification recomputed every summary; Windows correctness remains separate.
 
 ### 5.4 Regression and portability evidence
 

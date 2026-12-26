@@ -94,3 +94,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Original Windows restoration and regression](PG-VERIFY-0005.md): 30 restored commits, 20/20 Windows release checks, 494 discovered with two known platform skips, 34 independent public invocations, 313-file Windows kit check and four actual Edge viewport checks. No live VM qualification.
 
 [Windows owned-process guardian survival](PG-VM-0020.md): one actual fixed sibling-kernel witness and fresh post-exit challenge, 20/20 Windows gates, 508 applicable tests plus two expected platform skips. No actual VM observation, shutdown or isolation qualification.
+
+[Staged audit-cost experiment](PG-PERF-0002.md): four cells, 96 blocks/384 measured arms, 521 Linux tests, 21/21 release checks, 2,842 independent hard assertions. Signed within-block differences retained; no new holdout, isolated stage cost or comparative speed claim. Windows correctness pending.
