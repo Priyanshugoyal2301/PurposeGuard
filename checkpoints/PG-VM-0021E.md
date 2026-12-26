@@ -25,3 +25,5 @@ Each message carries the exact trial/guardian/epoch/nonce, sequence, role/direct
 ## Acceptance scope
 
 Focused tests of fixed inert happy path, pre-arm deadline boundary ±1, rollback and clock-domain/frequency/origin changes, role/epoch/nonce/direction/endpoint/sequence/receipt mismatch, same endpoints, missing/reordered/duplicate/replayed/out-of-phase messages, unverified delivery and terminal negative/authority flags. Unit tests exercise only synthetic typed data; no actual IPC, native APIs, process creation, VM/controller or network work. Pure supplied evidence consistency is not a live or production qualification. Preserve frozen exact source/test hashes, existing benign offline gates and independent pure-model review before any later E2.
+
+The internally accepted synthetic arm is stored as canonical immutable primitives; each report emits a separately detached value. Mutating a returned report or its detached arm cannot change the original accepted tick, deadline, outer bound or subsequent review state. This is a pure result-integrity property, not a security sandbox or source-authentication claim.

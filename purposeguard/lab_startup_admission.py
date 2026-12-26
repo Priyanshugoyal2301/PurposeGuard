@@ -194,7 +194,9 @@ class StartupAdmission:
                     arm = self._proposed_arm
                     _require(_tick(arm) and origin <= arm <= e.tick and arm+10*hz < origin+15*hz,
                              "arm_unverified")
-                    arm_result = SyntheticArm(self._key,arm,arm+10*hz,origin+15*hz)
+                    # Store only canonical immutable primitives. Each result
+                    # emits a detached value, not a reference to model state.
+                    arm_result = (self._key,arm,arm+10*hz,origin+15*hz)
                 self._receipt = (seq,e.tick)
                 self._accepted += 1
                 self._pending = None
@@ -234,7 +236,7 @@ class StartupAdmission:
                 "raw_uncertainty":self._uncertain,
                 "unresolved_peer_receipt_possible":self._pending is not None,
                 "proposed_arm_tick":self._proposed_arm,
-                "synthetic_arm":self._arm if success else None,
+                "synthetic_arm":SyntheticArm(*self._arm) if success else None,
                 "synthetic_only":True,"source_authenticated":False,"provenance_verified":False,
                 "startup_authorized":False,"launch_authorized":False,"stop_authorized":False,
                 "closure_verified":False,"teardown_verified":False,"isolation_verified":False,

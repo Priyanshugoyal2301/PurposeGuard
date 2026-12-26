@@ -269,3 +269,23 @@ class StartupAdmissionTests(unittest.TestCase):
             self.flags(gate.observe(value))
         self.reject(0,lambda e:replace(e,message=events[1].message))
         self.reject(1,lambda e:replace(e,message=None))
+
+    def test_returned_arm_result_is_detached_from_canonical_review_state(self):
+        gate=self.run_fixture()
+        first=gate.finish()
+        expected=gate.snapshot()
+        original=first["synthetic_arm"]
+        self.assertIsNot(original,expected["synthetic_arm"])
+        object.__setattr__(original,"arm_tick",0)
+        object.__setattr__(original,"deadline",original.outer_deadline+1)
+        object.__setattr__(original,"binding_key",())
+        first["result"]="not_ready"
+        first["qualification_ready"]=True
+        for result in (gate.snapshot(),gate.finish()):
+            self.assertEqual(result,expected)
+            self.assertIsNot(result["synthetic_arm"],original)
+            self.flags(result)
+        after=gate.observe(fixture()[-1])
+        self.assertEqual(after["reason"],"trailing_evidence")
+        self.assertIsNone(after["synthetic_arm"])
+        self.flags(after)
