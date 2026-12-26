@@ -20,6 +20,7 @@ COMMANDS = {
     "schema-report": ("schema_review_report", True, "Render a fixed benign schema workflow as offline HTML."),
     "source-kit": ("source_kit", True, "Create or check an offline reproducibility source kit."),
     "run-compare": ("run_comparison", True, "Compare two recorded runs under one shared contract."),
+    "run-compare-report": ("run_comparison_report", True, "Render recorded-run comparison as offline HTML."),
 }
 
 
