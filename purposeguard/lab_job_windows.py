@@ -286,6 +286,7 @@ class _Ledger:
         self.pending_buffers = ()
         self.unavailable = False
         self.clock_started = self.handoff_claimed = self.job_setup_attempted = False
+        self.inflight = None
         # Bounded one-client lifetime state, strongly held even after an
         # unresolved native call (no destructor claims actual closure).
         self.attributes = None
@@ -725,7 +726,7 @@ class _Clock:
         self.api, self.ledger, self.binding, self.role = api, ledger, binding, role
         self.last, self.grant, self.failed, self.ticket_closed = binding.arm, None, False, False
         self.signalled, self.exit_attempted, self.exit_codes = [], [], []
-        self.handoff = None
+        self.handoff = self.inflight = None
         self.seal_observed, self.account_stage = False, 0
         frequency = LI(-1)
         try:
@@ -791,6 +792,7 @@ class _Clock:
                  and type(owners) is tuple and bool(owners) and not self.failed
                  and self.ledger.pending is None and not self.ledger.unavailable, "cleanup_unverified")
         self.handoff.validate_closes(owners)
+        action = self.handoff._active.name
         # Entire role-owned group and exit proof are checked BEFORE closing
         # anything. A malformed mixed group must not release an earlier
         # independent witness while discovering a later bad owner.
@@ -803,10 +805,10 @@ class _Clock:
                 break
             # Only positively returned FALSE permits other already validated,
             # separately owned safe attempts. Identity/clock ambiguity does not.
-            self.handoff.assert_originals()
+            self.handoff.require_action(action)
             self._close_ready(owner)
             self.sample()
-            self.handoff.assert_originals()
+            self.handoff.require_action(action)
             self._close_ready(owner)
             try:
                 self.ledger.close_known(self.api, (owner,))
@@ -814,6 +816,7 @@ class _Clock:
                 first = first or "cleanup_unverified"
             if self.ledger.unavailable or owner.close_pending:
                 break
+            self.handoff.require_action(action)
             self.sample()
         _require(first is None, "cleanup_unverified")
 
@@ -1041,26 +1044,63 @@ class _Offer:
     value: int
 
 
+def _active_role(clock, role, action, claim=None):
+    """Private fixed action guard, not a new general native execution API."""
+    _require(type(clock) is _Clock and clock.role == role
+             and type(clock.handoff) is (_RecorderHandoff if role == _R else _GuardianHandoff),
+             "native_phase_unverified")
+    handoff = clock.handoff
+    _require(handoff.clock is clock, "native_phase_unverified")
+    handoff.require_action(action)
+    if claim is not None:
+        handoff.claim(claim)
+    return handoff
+
+
 def _duplicate_local(clock, owner, offer=None):
-    _require(type(clock) is _Clock and clock.role == _R, "owner_unverified")
+    action = "_grant" if offer is None else "_accept_offer"
+    h = _active_role(clock, _R, action, "query_duplicate" if offer is None else "observation_duplicate")
     api, ledger = clock.api, clock.ledger
+
+    def expected():
+        _active_role(clock, _R, action)
+        if offer is None:
+            _require(clock.last-clock.binding.arm < 6*clock.binding.frequency, "grant_deadline")
+            _require(h.setup is owner and h.query is None and ledger.job_setup_attempted
+                     and clock.grant is None and clock.account_stage == 0
+                     and not clock.ticket_closed, "owner_unverified")
+            _exact_live(ledger, h.deferred+(h.guardian, owner))
+        else:
+            _require(h.guardian is owner and h.child is None and h.accepted_offer is offer
+                     and type(offer) is _Offer and offer.binding is clock.binding
+                     and h.received(_OFFER)[1] == offer.value
+                     and h.frames.offer == offer.value and h.frames.written
+                     and clock.grant == h.frames.grant and not clock.ticket_closed,
+                     "offer_unverified")
+            h._expect("job")
+
+    expected()
     target = clock.call(api.GetCurrentProcess)
     _require(type(target) is int and target == 2**64-1, "current_process_unverified")
     if offer is None:
         source_process, source = target, ledger.local(owner, "job_setup")
         rights, kind = JOB_QUERY, "job_query"
     else:
-        _require(type(offer) is _Offer and offer.binding == clock.binding and _handle(offer.value),
-                 "offer_unverified")
         source_process, source = ledger.local(owner, "guardian_process"), offer.value
         rights, kind = SYNC_QUERY, "child_observation"
     value = H()
     clock.sample()
+    expected()
     ledger.begin(kind, (value,))
     ok = ledger.call(api.DuplicateHandle, source_process, source, target, c.byref(value), rights, 0, 0)
     _require(_bool(ok), "duplicate_unverified")
     owner = ledger.adopt(value.value)
+    slot = "query" if offer is None else "child"
+    setattr(h,slot,owner)
+    h.remember(slot,owner)
+    _active_role(clock, _R, action)
     clock.sample()
+    _active_role(clock, _R, action)
     _flags(clock, owner, kind, 0)
     return owner
 
@@ -1068,6 +1108,9 @@ def _duplicate_local(clock, owner, offer=None):
 def _query_job(clock, query, initial=False):
     """Exact returned byte count + canaries; require (0,0) or postseal (1,0)."""
     _require(type(clock) is _Clock and clock.role == _R and type(initial) is bool, "job_accounting_unverified")
+    action = "_grant" if initial else ("_finish_guardian" if clock.ticket_closed else "_settle")
+    h = _active_role(clock, _R, action, "job_accounting")
+    _require(h.query is query, "job_accounting_unverified")
     if initial:
         _require(clock.account_stage == 0 and clock.grant is None, "job_accounting_unverified")
     elif not clock.ticket_closed:
@@ -1091,29 +1134,45 @@ def _query_job(clock, query, initial=False):
 
 
 def _job_setup(clock, guardian):
-    _require(type(clock) is _Clock and clock.role == _R, "job_setup_unverified")
+    h = _active_role(clock, _R, "_grant", "job_setup")
     api, ledger = clock.api, clock.ledger
     guardian_h = ledger.local(guardian, "guardian_process")
-    _require(type(clock.handoff) is _RecorderHandoff and clock.handoff.guardian is guardian
-             and clock.handoff.phase == "ready" and not ledger.job_setup_attempted, "job_setup_unverified")
+    _require(h.guardian is guardian and not ledger.job_setup_attempted and h.setup is h.query is None
+             and clock.grant is None and h.frames.next == _GRANT and clock.account_stage == 0,
+             "job_setup_unverified")
+    h._expect("base")
     ledger.job_setup_attempted = True
     clock.sample()
+    _active_role(clock, _R, "_grant")
+    h._expect("base")
+    _require(clock.last-clock.binding.arm < 6*clock.binding.frequency and h.frames.next == _GRANT
+             and h.setup is h.query is None and clock.account_stage == 0
+             and ledger.foreign_assignment is None, "grant_deadline")
     ledger.begin("job_setup")
     setup = ledger.adopt(ledger.call(api.CreateJobObjectW, None, None))
-    clock.handoff.setup = setup
-    clock.handoff.remember("setup", setup)
+    h.setup = setup
+    h.remember("setup", setup)
+    _active_role(clock, _R, "_grant")
     clock.sample()
+    _active_role(clock, _R, "_grant")
     _flags(clock, setup, "job_setup", 0)
     limits = EXTENDED_LIMIT()
     limits.BasicLimitInformation.LimitFlags = ACTIVE_LIMIT
     limits.BasicLimitInformation.ActiveProcessLimit = 1
-    _require(_bool(clock.call(api.SetInformationJobObject, setup.value, EXTENDED_LIMIT_CLASS,
+    clock.sample()
+    _active_role(clock, _R, "_grant")
+    _require(clock.grant is None and not clock.ticket_closed and h.frames.next == _GRANT
+             and clock.last-clock.binding.arm < 6*clock.binding.frequency, "grant_deadline")
+    _exact_live(ledger, h.deferred+(guardian,setup))
+    _require(_bool(ledger.call(api.SetInformationJobObject, setup.value, EXTENDED_LIMIT_CLASS,
                               c.byref(limits), c.sizeof(limits))), "job_limit_unverified")
+    _active_role(clock, _R, "_grant")
+    clock.sample()
+    _active_role(clock, _R, "_grant")
     current = clock.call(api.GetCurrentProcess)
     _require(type(current) is int and current == 2**64-1, "current_process_unverified")
     query = _duplicate_local(clock, setup)
-    clock.handoff.query = query
-    clock.handoff.remember("query", query)
+    _active_role(clock, _R, "_grant")
     check, size = EXTENDED_LIMIT(), DWORD(_DWORD_CANARY)
     check.BasicLimitInformation.LimitFlags = check.BasicLimitInformation.ActiveProcessLimit = _DWORD_CANARY
     _require(_bool(clock.call(api.QueryInformationJobObject, query.value, EXTENDED_LIMIT_CLASS,
@@ -1123,7 +1182,11 @@ def _job_setup(clock, guardian):
              and check.BasicLimitInformation.ActiveProcessLimit == 1, "job_limit_unverified")
     _query_job(clock, query, initial=True)
     clock.sample()
-    _require(clock.last-clock.binding.arm < 6*clock.binding.frequency, "grant_deadline")
+    _active_role(clock, _R, "_grant")
+    _exact_live(ledger, h.deferred+(guardian,setup,query))
+    _require(clock.last-clock.binding.arm < 6*clock.binding.frequency and clock.account_stage == 1
+             and h.frames.next == _GRANT and not clock.ticket_closed and ledger.foreign_assignment is None
+             and guardian_h == ledger.local(guardian,"guardian_process"), "grant_deadline")
     value = H()
     ledger.begin("foreign_assignment", (value,))
     ok = ledger.call(api.DuplicateHandle, current, setup.value, guardian_h, c.byref(value), JOB_ASSIGN, 0, 0)
@@ -1133,25 +1196,45 @@ def _job_setup(clock, guardian):
     ledger.foreign_assignment = value.value
     ledger.pending = None
     ledger.pending_buffers = ()
+    _active_role(clock, _R, "_grant")
     clock.sample()
     clock.close_many((setup,))
     return query, value.value
 
 
 def _pipe(clock, purpose):
-    _require(type(clock) is _Clock and clock.role == _G
-             and type(purpose) is str and purpose in ("stdout", "stderr"), "pipe_purpose")
+    _require(type(purpose) is str and purpose in ("stdout", "stderr"), "pipe_purpose")
+    h = _active_role(clock, _G, "_create_offer", purpose+"_pipe")
     api, ledger = clock.api, clock.ledger
+
+    def expected():
+        h.client_preparing()
+        _require(ledger.create_attempted and len(h.prepared) == (1 if purpose == "stdout" else 3),
+                 "pipe_purpose")
+        _exact_live(ledger, h.deferred+(h.assignment,)+h.prepared)
+
+    expected()
     attrs = SECURITY_ATTRIBUTES(c.sizeof(SECURITY_ATTRIBUTES), None, 1)
     rd, wr = H(), H()
     clock.sample()
+    expected()
     ledger.begin(purpose+"_pipe", (attrs, rd, wr))
     ok = ledger.call(api.CreatePipe, c.byref(rd), c.byref(wr), c.byref(attrs), 4096)
     _require(_bool(ok), "pipe_create_unverified")
     read, write = ledger.adopt_group(((purpose+"_read", rd.value), (purpose+"_write", wr.value)))
+    # Retain every positive acquisition before validation/next clock sample.
+    h.prepared += (read,write)
+    h.client_preparing()
     clock.sample()
-    _require(_bool(clock.call(api.SetHandleInformation, read.value, 1, 0)), "inheritance_unverified")
+    h.client_preparing()
+    _exact_live(ledger, h.deferred+(h.assignment,)+h.prepared)
+    _require(_bool(ledger.call(api.SetHandleInformation, ledger.local(read,purpose+"_read"), 1, 0)),
+             "inheritance_unverified")
+    h.client_preparing()
+    clock.sample()
+    h.client_preparing()
     _flags(clock, read, purpose+"_read", 0)
+    h.client_preparing()
     _flags(clock, write, purpose+"_write", 1)
     return read, write
 
@@ -1163,25 +1246,60 @@ class _Attributes:
         self.pointer = c.cast(self.memory, P)
         self.jobs = (H*1)(assignment)
         self.stdio = (H*3)(*stdio)
+        self._origin = (self.memory,self.pointer,self.jobs,self.stdio,assignment,stdio)
         self.initialized = False
         self.delete_pending = False
 
+    def identity_ok(self, assignment, stdio):
+        memory,pointer,jobs,handles,original_job,original_stdio = self._origin
+        return (self.memory is memory and self.pointer is pointer and self.jobs is jobs
+                and self.stdio is handles and pointer.value == c.addressof(memory)
+                and assignment == original_job and stdio == original_stdio
+                and tuple(jobs) == (assignment,) and tuple(handles) == stdio)
+
     def delete(self, clock):
-        _require(self.initialized and not self.delete_pending and clock.ledger.pending is None
-                 and clock.ledger.attributes is self, "attribute_unverified")
+        h = _active_role(clock, _G, "_accept_ack", "attribute_delete")
+
+        def expected():
+            _active_role(clock, _G, "_accept_ack")
+            h._expect("created")
+            _require(h.client.attributes is self and self.initialized and not self.delete_pending
+                     and clock.ledger.pending is None and clock.ledger.attributes is self
+                     and h.frames.written and h.received(_ACK)[1] == h.client.process.value
+                     and h.frames.offer == h.client.process.value
+                     and self.identity_ok(h.assignment.value,(h.client.stdin.value,
+                         h.client.stdout_write.value,h.client.stderr_write.value))
+                     and clock.grant == h.frames.grant and not clock.ticket_closed,
+                     "attribute_unverified")
+
+        expected()
+        clock.sample()
+        expected()
         self.delete_pending = True
         value = clock.ledger.call(clock.api.DeleteProcThreadAttributeList, self.pointer)
         if value is not None:
             clock.ledger.unavailable = True
             raise _Failure("attribute_delete_unverified")
         self.initialized = self.delete_pending = False
+        _active_role(clock, _G, "_accept_ack")
         clock.sample()
 
 
 def _attributes(clock, assignment, stdio):
-    _require(type(clock) is _Clock and clock.role == _G and _handle(assignment)
-             and type(stdio) is tuple and len(stdio) == 3 and all(_handle(x) for x in stdio)
-             and len(set(stdio+(assignment,))) == 4, "attribute_unverified")
+    h = _active_role(clock, _G, "_create_offer", "attributes")
+
+    def expected():
+        h.client_preparing()
+        _require(clock.ledger.create_attempted and len(h.prepared) == 5 and _handle(assignment)
+                 and type(stdio) is tuple and len(stdio) == 3 and all(_handle(x) for x in stdio)
+                 and len(set(stdio+(assignment,))) == 4
+                 and assignment == clock.ledger.local(h.assignment,"job_assign")
+                 and stdio == tuple(clock.ledger.local(h.prepared[i],kind)
+                     for i,kind in ((0,"stdin"),(2,"stdout_write"),(4,"stderr_write"))),
+                 "attribute_unverified")
+        _exact_live(clock.ledger, h.deferred+(h.assignment,)+h.prepared)
+
+    expected()
     size = SIZE_T(2**64-1)
     ok, err = clock.error_call(clock.api.InitializeProcThreadAttributeList, None, 2, 0, c.byref(size))
     _require(type(ok) is int and ok == 0 and type(err) is int and err == _INSUFFICIENT_BUFFER
@@ -1192,17 +1310,29 @@ def _attributes(clock, assignment, stdio):
              and clock.ledger.attributes is None, "attribute_unverified")
     clock.ledger.attributes = attrs
     clock.sample()
+    expected()
+    _require(clock.ledger.attributes is attrs and attrs.identity_ok(assignment,stdio),
+             "attribute_unverified")
     clock.ledger.begin("attribute_init", (attrs, size))
     ok = clock.ledger.call(clock.api.InitializeProcThreadAttributeList, attrs.pointer, 2, 0, c.byref(size))
     _require(_bool(ok), "attribute_init_unverified")
     attrs.initialized = True
     clock.ledger.pending = None
     clock.ledger.pending_buffers = ()
+    h.client_preparing()
     clock.sample()
+    h.client_preparing()
     _require(size.value == required, "attribute_init_unverified")
     for key, array in ((JOB_LIST, attrs.jobs), (HANDLE_LIST, attrs.stdio)):
-        _require(_bool(clock.call(clock.api.UpdateProcThreadAttribute, attrs.pointer, 0, key,
+        clock.sample()
+        expected()
+        _require(clock.ledger.attributes is attrs and attrs.initialized
+                 and attrs.identity_ok(assignment,stdio), "attribute_unverified")
+        _require(_bool(clock.ledger.call(clock.api.UpdateProcThreadAttribute, attrs.pointer, 0, key,
                                    c.cast(array, P), c.sizeof(array), None, None)), "attribute_update_unverified")
+        h.client_preparing()
+        clock.sample()
+        h.client_preparing()
     return attrs
 
 
@@ -1219,28 +1349,41 @@ class _Client:
 
 
 def _client_create(clock, lease, assignment, deferred):
-    _require(type(clock) is _Clock and clock.role == _G, "create_unverified")
+    h = _active_role(clock, _G, "_create_offer", "client_create")
     api, ledger = clock.api, clock.ledger
+
+    def expected():
+        h.client_preparing()
+        _require(lease is h.image and assignment is h.assignment and deferred is h.deferred,
+                 "create_unverified")
+        _exact_live(ledger, deferred+(assignment,)+h.prepared)
+
+    expected()
+    _require(h.prepared == (), "create_unverified")
     assignment_h = ledger.local(assignment, "job_assign")
     exe = _verified_executable(lease)
     ledger.local(lease.executable, "pinned_image")
     ledger.local(lease.dll, "pinned_image")
-    _exact_live(ledger, deferred+(assignment,))
     command_text = _child_command(lease)
     _require(len(command_text.encode("utf-16-le"))//2 + 1 <= 32767, "command_unverified")
     clock.sample()
     _require(not ledger.create_attempted and ledger.process_info is None and ledger.attributes is None
              and ledger.pending is None and clock.grant is not None and not clock.ticket_closed, "create_unverified")
+    expected()
     ledger.create_attempted = True  # one admission even if preparation fails
     attrs = SECURITY_ATTRIBUTES(c.sizeof(SECURITY_ATTRIBUTES), None, 1)
     ledger.begin("stdin", (attrs,))
     stdin = ledger.adopt(ledger.call(api.CreateFileW, "NUL", 0x80000000, 3, c.byref(attrs), 3, 0x80, None))
+    h.prepared = (stdin,)
+    h.client_preparing()
     clock.sample()
+    h.client_preparing()
     _flags(clock, stdin, "stdin", 1)
     stdout_read, stdout_write = _pipe(clock, "stdout")
     stderr_read, stderr_write = _pipe(clock, "stderr")
     stdio = (stdin.value, stdout_write.value, stderr_write.value)
     attributes = _attributes(clock, assignment_h, stdio)
+    expected()
     _require(exe == _verified_executable(lease), "image_pin_unverified")
     # Fixed system directory only, never an environment-supplied path.
     root_buf = c.create_unicode_buffer(32768)
@@ -1261,9 +1404,11 @@ def _client_create(clock, lease, assignment, deferred):
     si.StartupInfo.hStdInput, si.StartupInfo.hStdOutput, si.StartupInfo.hStdError = stdio
     si.lpAttributeList = attributes.pointer
     clock.sample()
-    _require(attributes.initialized and tuple(attributes.jobs) == (assignment_h,)
-             and tuple(attributes.stdio) == stdio, "attribute_unverified")
-    _exact_live(ledger, deferred+(assignment,stdin,stdout_read,stdout_write,stderr_read,stderr_write))
+    expected()
+    _require(exe == _verified_executable(h.image) and ledger.attributes is attributes
+             and h.prepared == (stdin,stdout_read,stdout_write,stderr_read,stderr_write)
+             and assignment_h == ledger.local(h.assignment,"job_assign")
+             and attributes.initialized and attributes.identity_ok(assignment_h,stdio), "attribute_unverified")
     ledger.process_info = pi
     ledger.launch_buffers = (app_buf, command, env_buf, cwd_buf, si, pi, attributes)
     ledger.begin("client_create", ledger.launch_buffers)
@@ -1274,10 +1419,16 @@ def _client_create(clock, lease, assignment, deferred):
                      c.cast(c.byref(si), c.POINTER(STARTUPINFOW)), c.byref(pi))
     _require(_bool(ok), "create_unverified")
     process, thread = ledger.adopt_group((("child_process", pi.hProcess), ("child_thread", pi.hThread)))
+    client = _Client(process, thread, stdin, stdout_read, stdout_write, stderr_read, stderr_write, attributes)
+    h.client = client
+    h.remember("client",client)
+    _active_role(clock, _G, "_create_offer")
     clock.sample()
+    _active_role(clock, _G, "_create_offer")
     _flags(clock, process, "child_process", 0)
+    _active_role(clock, _G, "_create_offer")
     _flags(clock, thread, "child_thread", 0)
-    return _Client(process, thread, stdin, stdout_read, stdout_write, stderr_read, stderr_write, attributes)
+    return client
 
 
 def _exact_live(ledger, expected):
@@ -1293,6 +1444,14 @@ def _exact_live(ledger, expected):
              and all(any(o is x for x in live) for o in expected), "owner_inventory_unverified")
 
 
+@dataclass(frozen=True, slots=True)
+class _Action:
+    owner: object
+    name: str
+    before: str
+    after: str
+
+
 class _Handoff:
     """Role-specific fixed state machine; explicit deferred control/pin owners."""
     def __init__(self, clock, frames, role, control_read, control_write, image=None, extra=()):
@@ -1303,6 +1462,10 @@ class _Handoff:
                  and clock.handoff is None, "handoff_binding")
         clock.ledger.handoff_claimed = True
         self.clock, self.frames = clock, frames
+        self._bound_clock = (clock, frames, clock.api, clock.ledger, clock.binding, frames.binding, role)
+        self._active = None
+        self._claimed = set()
+        self._received = self._grant_tick = None
         self.phase, self.failed = "ready", False
         self.control_read, self.control_write = control_read, control_write
         self.image = image
@@ -1331,7 +1494,12 @@ class _Handoff:
         self._originals += ((name, value),)
 
     def assert_originals(self):
-        _require(all(getattr(self, name, None) is value for name,value in self._originals),
+        clock,frames,api,ledger,binding,frame_binding,role = self._bound_clock
+        _require(self.clock is clock and self.frames is frames and clock.api is api
+                 and clock.ledger is ledger and clock.binding is binding and frames.binding is frame_binding
+                 and clock.handoff is self and frames.handoff is self
+                 and clock.role == frames.role == role
+                 and all(getattr(self, name, None) is value for name,value in self._originals),
                  "owner_binding_unverified")
         if self._bound_image is not None:
             image,path,exe,dll = self._bound_image
@@ -1344,25 +1512,66 @@ class _Handoff:
         _require(not self.failed and not self.frames.failed and not self.clock.failed
                  and not self.clock.ledger.unavailable, "cleanup_unverified")
         self.assert_originals()
+        action = {"ready":"_grant","ack":"_settle","finish":"_finish_guardian",
+                  "offer":"_accept_ack","capture":"_seal"}.get(self.phase)
+        self.require_action(action)
+        self.claim("close_group")
         expected = self.close_group()
         _require(len(owners) == len(expected) and all(x is y for x,y in zip(owners,expected)),
                  "cleanup_group_unverified")
 
+    def require_action(self, name):
+        self.assert_originals()
+        ctx = self._active
+        _require(type(ctx) is _Action and ctx.owner is self and ctx.name == name
+                 and self.clock.inflight is ctx and self.clock.ledger.inflight is ctx
+                 and name in self.steps and (ctx.before,ctx.after) == self.steps[name]
+                 and self.phase == ctx.before
+                 and not self.failed and not self.frames.failed and not self.clock.failed
+                 and not self.clock.ledger.unavailable and self.clock.ledger.pending is None
+                 and self.clock.grant == self._grant_tick
+                 and (self._grant_tick is None or self.frames.grant == self._grant_tick),
+                 "native_phase_unverified")
+
+    def claim(self, name):
+        _require(name not in self._claimed, "native_phase_unverified")
+        self._claimed.add(name)
+
     def _step(self, before, after, action, *args):
+        ctx = None
+        clock,frames,_,ledger,_,_,_ = self._bound_clock
         try:
-            _require(not self.failed and not self.frames.failed and not self.clock.failed
+            self.assert_originals()
+            name = getattr(action,"__name__",None)
+            _require(self._active is clock.inflight is ledger.inflight is None
+                     and name in self.steps and self.steps[name] == (before,after)
+                     and getattr(action,"__self__",None) is self
+                     and getattr(action,"__func__",None) is getattr(type(self),name)
+                     and not self.failed and not self.frames.failed and not self.clock.failed
                      and not self.clock.ledger.unavailable and self.phase == before, "handoff_phase")
+            ctx = _Action(self,name,before,after)
+            self._active = clock.inflight = ledger.inflight = ctx
+            self._claimed = set()
             result = action(*args)
+            self.require_action(name)
             self.phase = after
             if type(result) is bytes:
                 self.outbound = result
             return result
         except _Failure:
-            self.failed = self.frames.failed = True
+            self.failed = frames.failed = True
             raise
         except (Exception, KeyboardInterrupt):
-            self.failed = self.frames.failed = self.clock.ledger.unavailable = True
+            self.failed = frames.failed = ledger.unavailable = True
             raise _Failure("handoff_unverified") from None
+        finally:
+            if ctx is not None:
+                if self._active is ctx:
+                    self._active = None
+                if clock.inflight is ctx:
+                    clock.inflight = None
+                if ledger.inflight is ctx:
+                    ledger.inflight = None
 
     def _written(self):
         _require(self.frames.written, "frame_write_unverified")
@@ -1376,13 +1585,33 @@ class _Handoff:
         self._expect(self.inbound_inventory[self.frames.next])
 
     def receive_owned(self, raw):
+        name = {_GRANT:"_accept_grant",_OFFER:"_accept_offer",_ACK:"_accept_ack",
+                _SEALED:"_settle",_FINISH:"_accept_finish"}.get(self.frames.next)
+        self.require_action(name)
+        self.claim("receive_owned")
         reader = self.control_reader
         _require(type(reader) is _Reader and reader.taken and not reader.consumed and not reader.failed
                  and reader.pending_buffer is None and type(raw) is bytes and raw == reader.receipt,
                  "frame_owner_unverified")
         reader._identity(self.clock, self.control_read)
         reader.consumed = True
-        return self.frames.receive(raw, self.clock.sample())
+        now = self.clock.sample()
+        self.require_action(name)
+        reader._identity(self.clock, self.control_read)
+        parsed = self.frames.receive(raw, now)
+        self._received = (reader, raw, parsed)
+        return parsed
+
+    def received(self, ordinal):
+        _require(type(self._received) is tuple and len(self._received)==3, "frame_owner_unverified")
+        reader,raw,parsed = self._received
+        _require(reader is self.control_reader and reader.consumed and reader.taken and not reader.failed
+                 and reader.ordinal == ordinal and reader.receipt == raw
+                 and reader.clock is self.clock and reader.ledger is self.clock.ledger
+                 and reader.owner is self.control_read and reader.handoff is self
+                 and self.frames.next == ordinal+1 and _FRAME.unpack(raw)[2] == ordinal
+                 and tuple(_FRAME.unpack(raw)[-4:]) == parsed, "frame_owner_unverified")
+        return parsed
 
     def validate_outbound(self, raw):
         _require(not self.failed and not self.frames.failed and type(raw) is bytes
@@ -1392,7 +1621,7 @@ class _Handoff:
         b = self.clock.binding
         _require((magic,version,role,generation,run,review,token,freq,arm)
                  == (b"PJG1",1,self.frames.role,1,b.run,b.review,b.token,b.frequency,b.arm)
-                 and self.frames.next == ordinal+1 and self.clock.grant == self.frames.grant
+                 and self.frames.next == ordinal+1 and self.clock.grant == self.frames.grant == self._grant_tick
                  and _tick(self.clock.grant) and _tick(tick), "frame_write_unverified")
         if ordinal in (_GRANT, _OFFER, _ACK):
             _require(_handle(handle) and code == flags == 0, "frame_write_unverified")
@@ -1406,6 +1635,8 @@ class _Handoff:
 
 class _RecorderHandoff(_Handoff):
     """Already-owned guardian witness required; no guardian start here."""
+    steps = {"_grant":("ready","grant"), "_accept_offer":("grant","ack"),
+             "_settle":("ack","finish"), "_finish_guardian":("finish","handoff_complete")}
     inbound_stages = ((_OFFER, "grant"), (_SEALED, "ack"))
     inbound_inventory = {_OFFER: "job", _SEALED: "observation"}
 
@@ -1413,6 +1644,7 @@ class _RecorderHandoff(_Handoff):
         clock.ledger.local(guardian, "guardian_process")
         super().__init__(clock, frames, _R, control_read, control_write, image, (guardian,))
         self.guardian, self.setup, self.query, self.child = guardian, None, None, None
+        self.accepted_offer = None
         self.remember("guardian", guardian)
         self.negative = None
         self.remote_admission_possible = self.grant_delivery_uncertain = False
@@ -1475,6 +1707,7 @@ class _RecorderHandoff(_Handoff):
         return self._step("ready", "grant", self._grant)
 
     def _grant(self):
+        self.require_action("_grant")
         c0 = self.clock
         self._expect("base")
         c0.sample()
@@ -1484,19 +1717,22 @@ class _RecorderHandoff(_Handoff):
         self._expect("job")
         c0.sample()
         c0.grant_at(c0.last)
+        self._grant_tick = c0.grant
         return self.frames.send(c0.last, handle=foreign)
 
     def accept_offer(self, raw):
         return self._step("grant", "ack", self._accept_offer, raw)
 
     def _accept_offer(self, raw):
+        self.require_action("_accept_offer")
         self._written()
         self._expect("job")
         c0 = self.clock
         _, foreign, _, _ = self.receive_owned(raw)
         offered = _Offer(c0.binding, foreign)
+        self.accepted_offer = offered
+        self.remember("accepted_offer",offered)
         self.child = _duplicate_local(c0, self.guardian, offered)
-        self.remember("child", self.child)
         query_h = c0.ledger.local(self.query, "job_query")
         child_h = c0.ledger.local(self.child, "child_observation")
         member = BOOL(-(2**31))
@@ -1510,6 +1746,7 @@ class _RecorderHandoff(_Handoff):
         return self._step("ack", "finish", self._settle, raw)
 
     def _settle(self, raw):
+        self.require_action("_settle")
         self._written()
         self._expect("observation")
         c0 = self.clock
@@ -1534,6 +1771,7 @@ class _RecorderHandoff(_Handoff):
         return self._step("finish", "handoff_complete", self._finish_guardian)
 
     def _finish_guardian(self):
+        self.require_action("_finish_guardian")
         self._written()
         self._expect("after_child")
         c0 = self.clock
@@ -1551,6 +1789,9 @@ class _RecorderHandoff(_Handoff):
 
 class _GuardianHandoff(_Handoff):
     """Single fixed grant/client; actual guardian startup remains disabled."""
+    steps = {"_accept_grant":("ready","granted"), "_create_offer":("granted","offer"),
+             "_accept_ack":("offer","capture"), "_poll_capture":("capture","capture"),
+             "_seal":("capture","sealed"), "_accept_finish":("sealed","finish_received")}
     inbound_stages = ((_GRANT, "ready"), (_ACK, "offer"), (_FINISH, "sealed"))
     inbound_inventory = {_GRANT: "base", _ACK: "created", _FINISH: "sealed"}
 
@@ -1559,6 +1800,17 @@ class _GuardianHandoff(_Handoff):
         super().__init__(clock, frames, _G, control_read, control_write, image)
         self.image, self.assignment, self.client = image, None, None
         self.stdout = self.stderr = None
+        self.prepared = ()
+
+    def client_preparing(self):
+        self.require_action("_create_offer")
+        tick,handle,_,_ = self.received(_GRANT)
+        c0 = self.clock
+        _require(self.client is None and c0.grant == self.frames.grant == tick
+                 and not c0.ticket_closed and c0.binding.arm <= tick <= c0.last
+                 and c0.last-tick+1 < c0.binding.frequency*2
+                 and c0.ledger.local(self.assignment,"job_assign") == handle,
+                 "create_unverified")
 
     def _expect(self, stage):
         self.assert_originals()
@@ -1617,10 +1869,12 @@ class _GuardianHandoff(_Handoff):
         return self._step("ready", "granted", self._accept_grant, raw)
 
     def _accept_grant(self, raw):
+        self.require_action("_accept_grant")
         self._expect("base")
         c0 = self.clock
         tick, handle, _, _ = self.receive_owned(raw)
         c0.grant_at(tick)
+        self._grant_tick = tick
         c0.ledger.begin("job_assign")
         self.assignment = c0.ledger.adopt(handle)
         self.remember("assignment",self.assignment)
@@ -1631,10 +1885,10 @@ class _GuardianHandoff(_Handoff):
         return self._step("granted", "offer", self._create_offer)
 
     def _create_offer(self):
+        self.require_action("_create_offer")
         self._expect("assignment")
         c0 = self.clock
         self.client = _client_create(c0, self.image, self.assignment, self.deferred)
-        self.remember("client",self.client)
         self._expect("created")
         self.stdout = _Reader("stdout",c0,self.client.stdout_read)
         self.stderr = _Reader("stderr",c0,self.client.stderr_read)
@@ -1644,6 +1898,7 @@ class _GuardianHandoff(_Handoff):
         return self._step("offer", "capture", self._accept_ack, raw)
 
     def _accept_ack(self, raw):
+        self.require_action("_accept_ack")
         self._written()
         self._expect("created")
         c0, child = self.clock, self.client
@@ -1666,6 +1921,7 @@ class _GuardianHandoff(_Handoff):
         return self._step("capture", "capture", self._poll_capture)
 
     def _poll_capture(self):
+        self.require_action("_poll_capture")
         self._expect("capturing")
         c0, child = self.clock, self.client
         if not self.stdout.eof:
@@ -1679,6 +1935,7 @@ class _GuardianHandoff(_Handoff):
         return self._step("capture", "sealed", self._seal)
 
     def _seal(self):
+        self.require_action("_seal")
         self._expect("capturing")
         c0, child = self.clock, self.client
         _require(self.stdout.eof and self.stderr.eof and not self.stdout.failed
@@ -1700,6 +1957,7 @@ class _GuardianHandoff(_Handoff):
         return self._step("sealed", "finish_received", self._accept_finish, raw)
 
     def _accept_finish(self, raw):
+        self.require_action("_accept_finish")
         self._written()
         self._expect("sealed")
         c0 = self.clock

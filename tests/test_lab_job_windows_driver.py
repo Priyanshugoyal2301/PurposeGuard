@@ -990,3 +990,157 @@ class NativeHandoffTests(unittest.TestCase):
         self.assertFalse(first.closed)
         self.assertTrue(f.r.failed)
         self.assertNotIn((1,"CloseHandle",(value,)),f.w.calls)
+
+    def test_private_resource_helpers_require_exact_live_role_action(self):
+        # A genuine accepted GRANT is necessary but is not itself an exposed
+        # helper-call permission. Only the fixed role transition may create.
+        for mode in ("alternate","clone","direct","missing_role","failed_role","failed_frames","wrong_clock"):
+            f=Fixture();f.through_grant()
+            clock,lease=f.gc,f.image
+            if mode=="alternate":lease=replace(lease,path=r"D:\Other\python.exe")
+            if mode=="clone":lease=replace(lease)
+            if mode=="missing_role":clock.handoff=None
+            if mode=="failed_role":f.g.failed=True
+            if mode=="failed_frames":f.gf.failed=True
+            if mode=="wrong_clock":
+                other=Fixture();clock=other.gc
+            before=len(f.w.calls)
+            other_before=len(other.w.calls) if mode=="wrong_clock" else None
+            with self.assertRaises(m._Failure):
+                m._client_create(clock,lease,f.g.assignment,f.g.deferred)
+            self.assertEqual(len(f.w.calls),before)
+            if other_before is not None:self.assertEqual(len(other.w.calls),other_before)
+            self.assertFalse(f.gl.create_attempted)
+            self.assertEqual(f.w.job["total"],0)
+        # Standalone manually granted QPC and a genuine exact ledger shape
+        # cannot establish the required consumed private GRANT receipt.
+        f=Fixture()
+        f.gc.grant_at(f.gc.last)
+        assignment=owner(f.gl,"job_assign",f.w.add(2,"assignment",f.w.job,value=777))
+        f.gc.handoff=None
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):
+            m._client_create(f.gc,f.image,assignment,f.g.deferred)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertFalse(f.gl.create_attempted)
+
+        for mode in ("ready","failed_role","failed_frames","direct_body","fake_context"):
+            f=Fixture()
+            if mode=="failed_role":f.r.failed=True
+            if mode=="failed_frames":f.rf.failed=True
+            if mode=="fake_context":f.r._active=m._Action(f.r,"_grant","ready","grant")
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):
+                if mode=="direct_body":f.r._grant()
+                else:m._job_setup(f.rc,f.guardian)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertFalse(f.rl.job_setup_attempted)
+
+    def test_private_duplicate_attribute_pipe_helpers_do_not_create_or_delete_early(self):
+        f=Fixture();f.through_grant()
+        raw=f.g.create_offer()
+        offered=m._Offer(f.rc.binding,f.g.client.process.value)
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):
+            m._duplicate_local(f.rc,f.guardian,offered)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertIsNone(f.r.child)
+        self.assertTrue(f.gl.attributes.initialized)
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.gl.attributes.delete(f.gc)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertTrue(f.gl.attributes.initialized)
+        self.assertFalse(f.gl.attributes.delete_pending)
+        # Exact bytes read, but not yet consumed by the real role transition.
+        offer=f.deliver(2,raw)
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):m._duplicate_local(f.rc,f.guardian,offered)
+        with self.assertRaises(m._Failure):f.r.receive_owned(offer)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertFalse(f.r.control_reader.consumed)
+        ack=f.deliver(1,f.r.accept_offer(offer))
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.gl.attributes.delete(f.gc)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertTrue(f.gl.attributes.initialized)
+        f.g.accept_ack(ack)
+        self.assertFalse(f.gl.attributes.initialized)
+        f=Fixture();f.through_grant()
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):m._pipe(f.gc,"stdout")
+        with self.assertRaises(m._Failure):m._attributes(f.gc,f.g.assignment.value,(1,2,3))
+        with self.assertRaises(m._Failure):f.g._create_offer()
+        self.assertEqual(len(f.w.calls),before)
+        self.assertFalse(f.gl.create_attempted)
+
+    def test_original_role_context_and_late_create_boundaries(self):
+        for name in ("clock","frames","api","ledger","binding","grant_receipt"):
+            f=Fixture();f.through_grant();other=Fixture()
+            if name=="clock":f.g.clock=other.gc
+            if name=="frames":f.g.frames=other.gf
+            if name=="api":f.gc.api=other.g_api
+            if name=="ledger":f.gc.ledger=other.gl
+            if name=="binding":f.gc.binding=replace(f.gc.binding)
+            if name=="grant_receipt":f.g._received=None
+            before=len(f.w.calls);others=len(other.w.calls)
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(len(other.w.calls),others)
+            self.assertTrue(f.g.failed)
+            self.assertFalse(f.gl.create_attempted)
+        for mode in ("lease","grant","both_grants","ticket","assignment","context","attributes"):
+            f=Fixture();f.through_grant();original=f.g_api.GetSystemWindowsDirectoryW
+            def mutate(*args):
+                n=original(*args)
+                if mode=="lease":f.g.image=replace(f.image,path=r"D:\Other\python.exe")
+                if mode=="grant":f.gc.grant+=1
+                if mode=="both_grants":f.gc.grant+=1;f.gf.grant+=1
+                if mode=="ticket":f.gc.ticket_closed=True
+                if mode=="assignment":f.g.assignment.value=777
+                if mode=="context":f.gl.inflight=None
+                if mode=="attributes":f.gl.attributes.jobs[0]=777
+                return n
+            f.g_api.GetSystemWindowsDirectoryW=mutate
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
+            self.assertEqual(f.w.job["total"],0)
+            self.assertTrue(f.gl.create_attempted)
+            self.assertTrue(f.gl.attributes.initialized)
+            self.assertEqual(len(f.g.prepared),5)
+        # Drop the in-flight guard on a returned native call: positive owned
+        # handles must still be retained before the later failed role check.
+        f=Fixture();f.through_grant();original=f.g_api.CreateProcessW
+        def lose_context(*args):
+            result=original(*args);f.gl.inflight=None;return result
+        f.g_api.CreateProcessW=lose_context
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(f.w.job["total"],1)
+        self.assertEqual(sum(o.kind in ("child_process","child_thread") for o in f.gl.owners),2)
+        self.assertEqual(f.w.calls[-1][:2],(2,"CreateProcessW"))
+        self.assertIsNotNone(f.g.client)
+        self.assertTrue(f.gl.attributes.initialized)
+        self.assertIsNotNone(f.gl.launch_buffers)
+        self.assertTrue(f.g.failed)
+        self.assertIsNone(f.gl.pending)
+        self.assertIsNone(f.g._active)
+        self.assertIsNone(f.gc.inflight)
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(len(f.w.calls),before)
+
+    def test_reentered_transition_never_starts_a_second_native_role_action(self):
+        f=Fixture();f.through_grant();original=f.g_api.CreateFileW
+        def reenter(*args):
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertEqual(len(f.w.calls),before)
+            return original(*args)
+        f.g_api.CreateFileW=reenter
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertTrue(f.g.failed)
+        self.assertTrue(any(o.kind=="stdin" and o.value is not None for o in f.gl.owners))
+        self.assertNotIn((2,"CreatePipe"),[(r,n) for r,n,_ in f.w.calls])
+        self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
+        self.assertIsNone(f.g._active)
+        self.assertIsNone(f.gc.inflight)
+        self.assertIsNone(f.gl.inflight)
