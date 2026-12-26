@@ -79,16 +79,18 @@ operation shapes. This is a freeze, not a held-out detection result.
 
 [Actual pinned JSON Schema development workflow](PG-REAL-0008.md): four real executions and two counterfactual replay views; exact summaries, P/B2 tied 18/18 rule results each, 431/431 Linux tests and 20/20 gates. No holdout, internal-library capture or VM claim.
 
-[Offline real-dependency reviewer report](PG-UI-0004.md): fresh demo HTML and pure evidence rendering, 439 Linux tests, 20/20 gates, 2,095 hard checks. DOM and CSS reviewed; actual Windows browser viewport checks pending.
+[Offline real-dependency reviewer report](PG-UI-0004.md): fresh demo HTML and pure evidence rendering, 439 Linux tests, 20/20 gates, 2,095 hard checks. DOM and CSS reviewed; Windows headless Edge viewport and keyboard checks subsequently passed in [PG-VERIFY-0005](PG-VERIFY-0005.md).
 
 [Offline reproducibility source kit](PG-PACK-0001.md): 288 reviewed source files in deterministic ZIP, independent audit and unpacked-source release gates 20/20, 453 Linux units, 266 hard tests. No publisher authentication, dependency lock or production deployment.
 
 [Same-contract recorded-run comparison](PG-COMPARE-0001.md): two local replay reports with exact input digests and side-local witness IDs; 462 Linux tests, 20/20 gates and 175 hard cases. No authentication or equivalent coverage claim.
 
-[Side-by-side recorded-run review](PG-UI-0005.md): actual offline HTML report, 476 Linux tests, 20/20 gates, 179 independent hard checks. Browser and Windows not yet verified.
+[Side-by-side recorded-run review](PG-UI-0005.md): actual offline HTML report, 476 Linux tests, 20/20 gates, 179 independent hard checks. Windows headless Edge viewport and keyboard checks subsequently passed in [PG-VERIFY-0005](PG-VERIFY-0005.md).
 
 [Measured local file identity](PG-ID-0002.md): actual selected bytes, explicit declared dependency names, one-byte substitution demonstration. 486 Linux tests, 20/20 gates, 224 hard cases; no authentication or runtime binding.
 
-[Integrated offline assessment record](PG-ASSESS-0001.md): measured file check plus same-contract replay receipt; 494 Linux units, 20/20 gates and 283 independent hard cases. Windows and runtime binding remain open.
+[Integrated offline assessment record](PG-ASSESS-0001.md): measured file check plus same-contract replay receipt; 494 Linux units, 20/20 gates and 283 independent hard cases. Windows regression subsequently passed in [PG-VERIFY-0005](PG-VERIFY-0005.md); authenticated runtime binding remains open.
 
 [Original Windows restoration and regression](PG-VERIFY-0005.md): 30 restored commits, 20/20 Windows release checks, 494 discovered with two known platform skips, 34 independent public invocations, 313-file Windows kit check and four actual Edge viewport checks. No live VM qualification.
+
+[Windows owned-process guardian survival](PG-VM-0020.md): one actual fixed sibling-kernel witness and fresh post-exit challenge, 20/20 Windows gates, 508 applicable tests plus two expected platform skips. No actual VM observation, shutdown or isolation qualification.
