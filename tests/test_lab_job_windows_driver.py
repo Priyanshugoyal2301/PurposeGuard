@@ -1290,3 +1290,110 @@ class NativeHandoffTests(unittest.TestCase):
         self.assertFalse(f.rc.exit_codes)
         self.assertFalse(f.r.child.closed)
         self.assertFalse(f.rc.ticket_closed)
+
+    def test_closed_read_slots_reject_callable_neutral_and_reentrant_invocations(self):
+        f=Fixture();other=Fixture()
+        before,foreign_before=len(f.w.calls),len(other.w.calls)
+        for op,args in ((f.rc.call,(other.r_api.WaitForSingleObject,f.guardian.value,0)),
+                        (f.rc.call,(f.r_api.GetCurrentProcess,)),
+                        (f.rc.error_call,(other.r_api.WaitForSingleObject,f.guardian.value,0)),
+                        (f.rc.call,("setup_current",)),(f.rc.call,("flags:guardian_process",f.guardian)),
+                        (f.gc.error_call,("attribute_probe",)),(f.gc.call,("windows_root",))):
+            with self.assertRaises(m._Failure):op(*args)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertEqual(len(other.w.calls),foreign_before)
+        for mode in ("foreign_callable","own_callable","named","error_callable"):
+            f=Fixture();other=Fixture()
+            original=f.r_api.CreateJobObjectW
+            def reenter(*args):
+                before,foreign_before=len(f.w.calls),len(other.w.calls)
+                with self.assertRaises(m._Failure):
+                    if mode=="foreign_callable":
+                        f.rc.call(other.r_api.WaitForSingleObject,f.guardian.value,0)
+                    elif mode=="own_callable":
+                        f.rc.call(f.r_api.GetCurrentProcess)
+                    elif mode=="named":
+                        f.rc.call("setup_current")
+                    else:
+                        f.rc.error_call(other.r_api.WaitForSingleObject,f.guardian.value,0)
+                self.assertEqual(len(f.w.calls),before)
+                self.assertEqual(len(other.w.calls),foreign_before)
+                return original(*args)
+            f.r_api.CreateJobObjectW=reenter
+            with self.assertRaises(m._Failure):f.r.grant()
+            self.assertTrue(f.r.failed)
+            self.assertIsNotNone(f.r.setup)
+            self.assertIn(f.r.setup,f.rl.owners)
+            self.assertEqual(f.w.calls[-1][:2],(1,"CreateJobObjectW"))
+            self.assertFalse(f.rl.native_active)
+        # Actual fixed route still invokes all six intended read/probe
+        # exports in their own roles, once per exact slot.
+        self.assertIsNone(Fixture().finish())
+
+    def test_nonacquisition_extra_custody_stops_before_next_observation(self):
+        for role,name in ((1,"SetInformationJobObject"),(2,"SetHandleInformation"),
+                          (2,"UpdateProcThreadAttribute"),(2,"DeleteProcThreadAttributeList"),
+                          (1,"CloseHandle")):
+            f=Fixture()
+            api,ledger=(f.r_api,f.rl) if role==1 else (f.g_api,f.gl)
+            original=getattr(api,name)
+            retained=[];stopped=[]
+            def mutate(*args):
+                result=original(*args)
+                h=f.w.add(role,"extra",{},value=777)
+                extra=m._Owned(h,"extra")
+                ledger.owners.append(extra)
+                retained.append(extra);stopped.append(len(f.w.calls))
+                return result
+            setattr(api,name,mutate)
+            with self.assertRaises(m._Failure):f.finish()
+            self.assertEqual(len(stopped),1,(role,name))
+            self.assertEqual(len(f.w.calls),stopped[0],(role,name))
+            self.assertIn(retained[0],ledger.owners)
+            self.assertEqual(retained[0].value,777)
+            self.assertFalse(ledger.native_active)
+            if name=="DeleteProcThreadAttributeList":
+                self.assertFalse(f.gl.attributes.initialized) # positive void delete retained
+            if name=="CloseHandle":
+                self.assertTrue(f.r.setup.closed) # positive known close retained
+
+    def test_positive_acquisition_extra_custody_denies_after_preserving_returned_handles(self):
+        f=Fixture();f.through_grant()
+        original=f.g_api.CreateProcessW
+        extra=m._Owned(f.w.add(2,"extra",{},value=777),"extra")
+        def mutate(*args):
+            result=original(*args)
+            f.gl.owners.append(extra)
+            return result
+        f.g_api.CreateProcessW=mutate
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(f.w.calls[-1][:2],(2,"CreateProcessW"))
+        self.assertEqual(f.w.job["total"],1)
+        self.assertIsNotNone(f.g.client)
+        self.assertIn(f.g.client.process,f.gl.owners)
+        self.assertIn(f.g.client.thread,f.gl.owners)
+        self.assertIn(extra,f.gl.owners)
+        self.assertIsNotNone(f.gl.launch_buffers)
+        self.assertTrue(f.gl.attributes.initialized)
+        self.assertIsNone(f.gl.pending)
+        self.assertFalse(f.gl.native_active)
+
+    def test_read_slot_claim_loss_before_or_after_call_is_not_authority(self):
+        for when in ("pre_qpc","post_read"):
+            f=Fixture()
+            name="QueryPerformanceCounter" if when=="pre_qpc" else "GetHandleInformation"
+            original=getattr(f.r_api,name)
+            stopped=[]
+            def remove_claim(*args):
+                result=original(*args)
+                if "read:flags:job_setup" in f.r._claimed and not stopped:
+                    f.r._claimed.remove("read:flags:job_setup")
+                    stopped.append(len(f.w.calls))
+                return result
+            setattr(f.r_api,name,remove_claim)
+            with self.assertRaises(m._Failure):f.r.grant()
+            self.assertEqual(len(stopped),1)
+            self.assertEqual(len(f.w.calls),stopped[0])
+            self.assertIsNotNone(f.r.setup)
+            self.assertTrue(f.r.failed)
+            self.assertEqual(f.w.calls[-1][:2],(1,name))

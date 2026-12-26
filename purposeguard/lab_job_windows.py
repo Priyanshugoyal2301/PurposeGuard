@@ -287,6 +287,7 @@ class _Ledger:
         self.unavailable = False
         self.clock_started = self.handoff_claimed = self.job_setup_attempted = False
         self.inflight = None
+        self.native_active = False
         # Bounded one-client lifetime state, strongly held even after an
         # unresolved native call (no destructor claims actual closure).
         self.attributes = None
@@ -339,12 +340,15 @@ class _Ledger:
         return owner.value
 
     def call(self, fn, *args):
-        _require(not self.unavailable, "actor_unavailable")
+        _require(not self.unavailable and not self.native_active, "actor_unavailable")
+        self.native_active = True
         try:
             return fn(*args)
         except (Exception, KeyboardInterrupt):
             self.unavailable = True
             raise _Failure("native_return_unverified") from None
+        finally:
+            self.native_active = False
 
     def close_known(self, api, owners):
         failure = False
@@ -358,7 +362,12 @@ class _Ledger:
             try:
                 _require(owner.identity_ok(), "owner_unverified")
                 if not owner.closed:
-                    owner.close(api)
+                    _require(not self.native_active, "actor_unavailable")
+                    self.native_active = True
+                    try:
+                        owner.close(api)
+                    finally:
+                        self.native_active = False
             except _Failure:
                 failure = True
                 if owner.close_pending:
@@ -752,6 +761,11 @@ class _Clock:
     def _custody(self):
         return tuple((o,o.origin,o.value,o.kind,o.closed,o.close_pending) for o in self._origin[1].owners)
 
+    def acquired(self, ctx, custody, owners):
+        """Check only after the positive handles have been retained in the ledger."""
+        self.check_context(ctx,custody+tuple((o,o.origin,o.value,o.kind,o.closed,o.close_pending)
+                                             for o in owners))
+
     def check_context(self, expected=_CAPTURE_CONTEXT, custody=_CAPTURE_CONTEXT):
         """Pure identity check; None is an exact neutral context, not a wildcard."""
         api,ledger,binding,role = self._origin
@@ -759,7 +773,7 @@ class _Clock:
         try:
             _require(self.api is api and self.ledger is ledger and self.binding is binding
                      and self.role == role and self.handoff is h and not self.failed
-                     and not ledger.unavailable and ledger.pending is None
+                     and not ledger.unavailable and not ledger.native_active and ledger.pending is None
                      and ledger.pending_buffers == () and ledger.inflight is ctx
                      and (expected is _CAPTURE_CONTEXT or ctx is expected)
                      and all(type(o) is _Owned and o.identity_ok() and not o.close_pending
@@ -818,28 +832,152 @@ class _Clock:
             self.failed = True
             raise
 
-    def call(self, fn, *args):
-        ctx = self.check_context()
-        ledger = self._origin[1]
-        custody = self._custody()
-        self.sample(ctx)
-        value = ledger.call(fn, *args)
-        self.check_context(ctx,custody)
-        self.sample(ctx)
-        return value
+    def _read_slot(self, slot, args, ctx):
+        """Closed read/probe argument construction; no caller-selected export."""
+        self.check_context(ctx)
+        h = self._bound_handoff
+        _require(type(ctx) is _Action and ctx.owner is h and type(slot) is str,
+                 "native_slot_unverified")
+        api,ledger,_,role = self._origin
+        action = ctx.name
+        # Each read uses only the original latched owners and the exact
+        # phase-specific fixed operation. No raw pointer/command/handle input.
+        if slot in ("setup_current","query_current","observation_current"):
+            _require(args == () and role == _R, "native_slot_unverified")
+            if slot == "observation_current":
+                _require(action == "_accept_offer" and "observation_duplicate" in h._claimed
+                         and h.child is None and h.received(_OFFER)[1] == h.accepted_offer.value,
+                         "native_slot_unverified")
+                h._expect("job")
+            else:
+                _require(action == "_grant" and h.query is None and h.setup is not None
+                         and "job_limit_set" in h._claimed and "read:flags:job_setup" in h._claimed
+                         and (slot != "query_current" or {"query_duplicate","read:setup_current"} <= h._claimed),
+                         "native_slot_unverified")
+                _exact_live(ledger,h.deferred+(h.guardian,h.setup))
+            return api.GetCurrentProcess, (), lambda ok,err: self._current_result(ok)
+        flags = {"job_setup":("_grant","setup",0),"job_query":("_grant","query",0),
+                 "child_observation":("_accept_offer","child",0),"job_assign":("_accept_grant","assignment",0),
+                 "stdin":("_create_offer",0,1),"stdout_read":("_create_offer",1,0),
+                 "stdout_write":("_create_offer",2,1),"stderr_read":("_create_offer",3,0),
+                 "stderr_write":("_create_offer",4,1),"child_process":("_create_offer","process",0),
+                 "child_thread":("_create_offer","thread",0)}
+        if slot.startswith("flags:") and slot[6:] in flags:
+            kind = slot[6:]
+            expected_action,ref,wanted = flags[kind]
+            _require(action == expected_action and len(args)==1, "native_slot_unverified")
+            if role == _R and kind in ("job_setup","job_query","child_observation"):
+                owner = getattr(h,ref)
+            elif role == _G and kind == "job_assign":
+                owner = h.assignment
+            elif role == _G and type(ref) is int and len(h.prepared)>ref:
+                owner = h.prepared[ref]
+            elif role == _G and kind in ("child_process","child_thread") and h.client is not None:
+                owner = getattr(h.client,ref)
+            else:
+                raise _Failure("native_slot_unverified")
+            _require(args[0] is owner, "native_slot_unverified")
+            value = ledger.local(owner,kind)
+            out = DWORD(_DWORD_CANARY)
+            def checked(ok,err):
+                _require(_bool(ok) and out.value == wanted, "inheritance_unverified")
+            return api.GetHandleInformation,(value,c.byref(out)),checked
+        _require(args == (), "native_slot_unverified")
+        if slot == "job_limits":
+            _require(role == _R and action == "_grant" and "read:flags:job_query" in h._claimed
+                     and self.account_stage == 0, "native_slot_unverified")
+            info,size = EXTENDED_LIMIT(),DWORD(_DWORD_CANARY)
+            info.BasicLimitInformation.LimitFlags = info.BasicLimitInformation.ActiveProcessLimit = _DWORD_CANARY
+            def checked(ok,err):
+                _require(_bool(ok) and size.value == c.sizeof(info)
+                         and info.BasicLimitInformation.LimitFlags == ACTIVE_LIMIT
+                         and info.BasicLimitInformation.ActiveProcessLimit == 1,"job_limit_unverified")
+            return api.QueryInformationJobObject,(ledger.local(h.query,"job_query"),EXTENDED_LIMIT_CLASS,
+                                                  c.byref(info),c.sizeof(info),c.byref(size)),checked
+        if slot in ("account_initial","account_first","account_final"):
+            expected_action,stage,total = {"account_initial":("_grant",1,0),
+                "account_first":("_settle",2,1),"account_final":("_finish_guardian",3,1)}[slot]
+            _require(role == _R and action == expected_action and "job_accounting" in h._claimed
+                     and self.account_stage == stage, "native_slot_unverified")
+            info,size = BASIC_ACCOUNTING(),DWORD(_DWORD_CANARY)
+            info.TotalProcesses = info.ActiveProcesses = _DWORD_CANARY
+            def checked(ok,err):
+                _require(_bool(ok) and size.value == c.sizeof(info)
+                         and info.TotalProcesses == total and info.ActiveProcesses == 0,"job_accounting_unverified")
+            return api.QueryInformationJobObject,(ledger.local(h.query,"job_query"),BASIC_ACCOUNTING_CLASS,
+                                                  c.byref(info),c.sizeof(info),c.byref(size)),checked
+        if slot == "membership":
+            _require(role == _R and action == "_accept_offer" and "read:flags:child_observation" in h._claimed
+                     and h.received(_OFFER)[1] == h.accepted_offer.value, "native_slot_unverified")
+            h._expect("observation")
+            member = BOOL(-(2**31))
+            def checked(ok,err):
+                _require(_bool(ok) and member.value == 1, "membership_unverified")
+            return api.IsProcessInJob,(ledger.local(h.child,"child_observation"),
+                                       ledger.local(h.query,"job_query"),c.byref(member)),checked
+        _require(role == _G and action == "_create_offer", "native_slot_unverified")
+        h.client_preparing()
+        _exact_live(ledger,h.deferred+(h.assignment,)+h.prepared)
+        if slot == "attribute_probe":
+            _require("attributes" in h._claimed and len(h.prepared)==5 and ledger.attributes is None
+                     and {"read:flags:"+kind for kind in ("stdin","stdout_read","stdout_write",
+                          "stderr_read","stderr_write")} <= h._claimed, "native_slot_unverified")
+            size = SIZE_T(2**64-1)
+            def checked(ok,err):
+                _require(type(ok) is int and ok == 0 and type(err) is int and err == _INSUFFICIENT_BUFFER
+                         and 0 < size.value <= 65536,"attribute_probe_unverified")
+                return size.value
+            return api.InitializeProcThreadAttributeList,(None,2,0,c.byref(size)),checked
+        if slot == "windows_root":
+            _require(ledger.attributes is not None and ledger.attributes.initialized
+                     and {"attribute_update:job","attribute_update:handle"} <= h._claimed
+                     and ledger.attributes.identity_ok(h.assignment.value,
+                         tuple(h.prepared[i].value for i in (0,2,4))), "native_slot_unverified")
+            buf = c.create_unicode_buffer(32768)
+            def checked(count,err):
+                _require(type(count) is int and 0 < count < len(buf) and len(buf.value)==count,
+                         "environment_unverified")
+                return buf.value
+            return api.GetSystemWindowsDirectoryW,(buf,len(buf)),checked
+        raise _Failure("native_slot_unverified")
 
-    def error_call(self, fn, *args):
-        """Capture last-error before sampling QPC or invoking another API."""
+    @staticmethod
+    def _current_result(ok):
+        _require(type(ok) is int and ok == 2**64-1,"current_process_unverified")
+        return ok
+
+    def call(self, slot=None, *args):
+        """One fixed private read slot; never accepts an arbitrary callable."""
         ctx = self.check_context()
+        _require(type(slot) is str and type(ctx) is _Action, "native_slot_unverified")
+        # Validate before QPC. Rebuild closed arguments only after the final
+        # pre-native sample with unchanged action, slot claim and custody.
+        self._read_slot(slot,args,ctx)
+        ctx.owner.claim("read:"+slot)
         api,ledger,_,_ = self._origin
-        custody = self._custody()
+        claims,custody = ctx.owner._claimed,self._custody()
+        claimed = frozenset(claims)
+
+        def check_slot():
+            self.check_context(ctx,custody)
+            _require(ctx.owner._claimed is claims and frozenset(claims) == claimed,
+                     "native_slot_unverified")
+
         self.sample(ctx)
-        result = ledger.call(fn, *args)
-        self.check_context(ctx,custody)  # pure; no native call can disturb last-error
-        error = ledger.call(api.last_error) if type(result) is int and result == 0 else None
-        self.check_context(ctx,custody)
+        check_slot()
+        fn,closed_args,checked = self._read_slot(slot,args,ctx)
+        result = ledger.call(fn,*closed_args)
+        check_slot()
+        err = ledger.call(api.last_error) if slot == "attribute_probe" and type(result) is int and result == 0 else None
+        check_slot()
         self.sample(ctx)
-        return result, error
+        check_slot()
+        return checked(result,err)
+
+    def error_call(self, slot=None, *args):
+        self.check_context()
+        _require(type(slot) is str and slot == "attribute_probe" and args == (), "native_slot_unverified")
+        return self.call(slot)
 
     def close_many(self, owners):
         ctx = self.check_context()
@@ -866,14 +1004,20 @@ class _Clock:
             self.sample(ctx)
             self.handoff.require_action(action)
             self._close_ready(owner)
+            custody = self._custody()
+            returned_closed = False
             try:
                 ledger.close_known(api, (owner,))
+                returned_closed = True
             except _Failure:
                 first = first or "cleanup_unverified"
             if ledger.unavailable or owner.close_pending:
                 break
             # Positive known close already updated ownership before this guard.
-            self.check_context(ctx)
+            expected = tuple((o,origin,None,kind,True,False)
+                if o is owner and returned_closed else (o,origin,value,kind,closed,pending)
+                for o,origin,value,kind,closed,pending in custody)
+            self.check_context(ctx,expected)
             self.handoff.require_action(action)
             self.sample(ctx)
         _require(first is None, "cleanup_unverified")
@@ -1163,9 +1307,9 @@ class _FrameWrite:
 
 
 def _flags(clock, owner, kind, expected):
-    val = DWORD(_DWORD_CANARY)
-    _require(_bool(clock.call(clock.api.GetHandleInformation, clock.ledger.local(owner, kind), c.byref(val)))
-             and val.value == expected, "inheritance_unverified")
+    _require(type(kind) is str and expected == int(kind in ("stdin","stdout_write","stderr_write")),
+             "inheritance_unverified")
+    clock.call("flags:"+kind,owner)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1210,8 +1354,7 @@ def _duplicate_local(clock, owner, offer=None):
             h._expect("job")
 
     expected()
-    target = clock.call(api.GetCurrentProcess)
-    _require(type(target) is int and target == 2**64-1, "current_process_unverified")
+    target = clock.call("query_current" if offer is None else "observation_current")
     if offer is None:
         source_process, source = target, ledger.local(owner, "job_setup")
         rights, kind = JOB_QUERY, "job_query"
@@ -1221,6 +1364,7 @@ def _duplicate_local(clock, owner, offer=None):
     value = H()
     clock.sample()
     expected()
+    ctx,custody = clock.check_context(),clock._custody()
     ledger.begin(kind, (value,))
     ok = ledger.call(api.DuplicateHandle, source_process, source, target, c.byref(value), rights, 0, 0)
     _require(_bool(ok), "duplicate_unverified")
@@ -1228,8 +1372,9 @@ def _duplicate_local(clock, owner, offer=None):
     slot = "query" if offer is None else "child"
     setattr(h,slot,owner)
     h.remember(slot,owner)
+    clock.acquired(ctx,custody,(owner,))
     _active_role(clock, _R, action)
-    clock.sample()
+    clock.sample(ctx)
     _active_role(clock, _R, action)
     _flags(clock, owner, kind, 0)
     return owner
@@ -1253,14 +1398,7 @@ def _query_job(clock, query, initial=False):
                  "job_accounting_unverified")
     # A failed accounting call is not an invitation to sample again.
     clock.account_stage += 1
-    info, size = BASIC_ACCOUNTING(), DWORD(_DWORD_CANARY)
-    info.TotalProcesses = info.ActiveProcesses = _DWORD_CANARY
-    h = clock.ledger.local(query, "job_query")
-    _require(_bool(clock.call(clock.api.QueryInformationJobObject, h, BASIC_ACCOUNTING_CLASS,
-                              c.byref(info), c.sizeof(info), c.byref(size)))
-             and size.value == c.sizeof(info)
-             and info.TotalProcesses == (0 if initial else 1) and info.ActiveProcesses == 0,
-             "job_accounting_unverified")
+    clock.call("account_initial" if initial else ("account_final" if clock.ticket_closed else "account_first"))
 
 
 def _job_setup(clock, guardian):
@@ -1278,12 +1416,14 @@ def _job_setup(clock, guardian):
     _require(clock.last-clock.binding.arm < 6*clock.binding.frequency and h.frames.next == _GRANT
              and h.setup is h.query is None and clock.account_stage == 0
              and ledger.foreign_assignment is None, "grant_deadline")
+    ctx,custody = clock.check_context(),clock._custody()
     ledger.begin("job_setup")
     setup = ledger.adopt(ledger.call(api.CreateJobObjectW, None, None))
     h.setup = setup
     h.remember("setup", setup)
+    clock.acquired(ctx,custody,(setup,))
     _active_role(clock, _R, "_grant")
-    clock.sample()
+    clock.sample(ctx)
     _active_role(clock, _R, "_grant")
     _flags(clock, setup, "job_setup", 0)
     limits = EXTENDED_LIMIT()
@@ -1294,22 +1434,18 @@ def _job_setup(clock, guardian):
     _require(clock.grant is None and not clock.ticket_closed and h.frames.next == _GRANT
              and clock.last-clock.binding.arm < 6*clock.binding.frequency, "grant_deadline")
     _exact_live(ledger, h.deferred+(guardian,setup))
+    ctx,custody = clock.check_context(),clock._custody()
     _require(_bool(ledger.call(api.SetInformationJobObject, setup.value, EXTENDED_LIMIT_CLASS,
                               c.byref(limits), c.sizeof(limits))), "job_limit_unverified")
+    clock.check_context(ctx,custody)
+    h.claim("job_limit_set")
     _active_role(clock, _R, "_grant")
-    clock.sample()
+    clock.sample(ctx)
     _active_role(clock, _R, "_grant")
-    current = clock.call(api.GetCurrentProcess)
-    _require(type(current) is int and current == 2**64-1, "current_process_unverified")
+    current = clock.call("setup_current")
     query = _duplicate_local(clock, setup)
     _active_role(clock, _R, "_grant")
-    check, size = EXTENDED_LIMIT(), DWORD(_DWORD_CANARY)
-    check.BasicLimitInformation.LimitFlags = check.BasicLimitInformation.ActiveProcessLimit = _DWORD_CANARY
-    _require(_bool(clock.call(api.QueryInformationJobObject, query.value, EXTENDED_LIMIT_CLASS,
-                              c.byref(check), c.sizeof(check), c.byref(size)))
-             and size.value == c.sizeof(check)
-             and check.BasicLimitInformation.LimitFlags == ACTIVE_LIMIT
-             and check.BasicLimitInformation.ActiveProcessLimit == 1, "job_limit_unverified")
+    clock.call("job_limits")
     _query_job(clock, query, initial=True)
     clock.sample()
     _active_role(clock, _R, "_grant")
@@ -1318,6 +1454,7 @@ def _job_setup(clock, guardian):
              and h.frames.next == _GRANT and not clock.ticket_closed and ledger.foreign_assignment is None
              and guardian_h == ledger.local(guardian,"guardian_process"), "grant_deadline")
     value = H()
+    ctx,custody = clock.check_context(),clock._custody()
     ledger.begin("foreign_assignment", (value,))
     ok = ledger.call(api.DuplicateHandle, current, setup.value, guardian_h, c.byref(value), JOB_ASSIGN, 0, 0)
     _require(_bool(ok) and _handle(value.value), "assignment_unverified")
@@ -1326,8 +1463,9 @@ def _job_setup(clock, guardian):
     ledger.foreign_assignment = value.value
     ledger.pending = None
     ledger.pending_buffers = ()
+    clock.check_context(ctx,custody)
     _active_role(clock, _R, "_grant")
-    clock.sample()
+    clock.sample(ctx)
     clock.close_many((setup,))
     return query, value.value
 
@@ -1348,20 +1486,24 @@ def _pipe(clock, purpose):
     rd, wr = H(), H()
     clock.sample()
     expected()
+    ctx,custody = clock.check_context(),clock._custody()
     ledger.begin(purpose+"_pipe", (attrs, rd, wr))
     ok = ledger.call(api.CreatePipe, c.byref(rd), c.byref(wr), c.byref(attrs), 4096)
     _require(_bool(ok), "pipe_create_unverified")
     read, write = ledger.adopt_group(((purpose+"_read", rd.value), (purpose+"_write", wr.value)))
     # Retain every positive acquisition before validation/next clock sample.
     h.prepared += (read,write)
+    clock.acquired(ctx,custody,(read,write))
     h.client_preparing()
-    clock.sample()
+    clock.sample(ctx)
     h.client_preparing()
     _exact_live(ledger, h.deferred+(h.assignment,)+h.prepared)
+    ctx,custody = clock.check_context(),clock._custody()
     _require(_bool(ledger.call(api.SetHandleInformation, ledger.local(read,purpose+"_read"), 1, 0)),
              "inheritance_unverified")
+    clock.check_context(ctx,custody)
     h.client_preparing()
-    clock.sample()
+    clock.sample(ctx)
     h.client_preparing()
     _flags(clock, read, purpose+"_read", 0)
     h.client_preparing()
@@ -1405,14 +1547,16 @@ class _Attributes:
         expected()
         clock.sample()
         expected()
+        ctx,custody = clock.check_context(),clock._custody()
         self.delete_pending = True
         value = clock.ledger.call(clock.api.DeleteProcThreadAttributeList, self.pointer)
         if value is not None:
             clock.ledger.unavailable = True
             raise _Failure("attribute_delete_unverified")
         self.initialized = self.delete_pending = False
+        clock.check_context(ctx,custody)
         _active_role(clock, _G, "_accept_ack")
-        clock.sample()
+        clock.sample(ctx)
 
 
 def _attributes(clock, assignment, stdio):
@@ -1430,11 +1574,8 @@ def _attributes(clock, assignment, stdio):
         _exact_live(clock.ledger, h.deferred+(h.assignment,)+h.prepared)
 
     expected()
-    size = SIZE_T(2**64-1)
-    ok, err = clock.error_call(clock.api.InitializeProcThreadAttributeList, None, 2, 0, c.byref(size))
-    _require(type(ok) is int and ok == 0 and type(err) is int and err == _INSUFFICIENT_BUFFER
-             and 0 < size.value <= 65536, "attribute_probe_unverified")
-    required = size.value
+    required = clock.error_call("attribute_probe")
+    size = SIZE_T(required)
     attrs = _Attributes(required, assignment, stdio)
     _require(c.addressof(attrs.memory) % 8 == 0 and c.sizeof(attrs.memory) >= required
              and clock.ledger.attributes is None, "attribute_unverified")
@@ -1443,14 +1584,16 @@ def _attributes(clock, assignment, stdio):
     expected()
     _require(clock.ledger.attributes is attrs and attrs.identity_ok(assignment,stdio),
              "attribute_unverified")
+    ctx,custody = clock.check_context(),clock._custody()
     clock.ledger.begin("attribute_init", (attrs, size))
     ok = clock.ledger.call(clock.api.InitializeProcThreadAttributeList, attrs.pointer, 2, 0, c.byref(size))
     _require(_bool(ok), "attribute_init_unverified")
     attrs.initialized = True
     clock.ledger.pending = None
     clock.ledger.pending_buffers = ()
+    clock.check_context(ctx,custody)
     h.client_preparing()
-    clock.sample()
+    clock.sample(ctx)
     h.client_preparing()
     _require(size.value == required, "attribute_init_unverified")
     for key, array in ((JOB_LIST, attrs.jobs), (HANDLE_LIST, attrs.stdio)):
@@ -1458,10 +1601,14 @@ def _attributes(clock, assignment, stdio):
         expected()
         _require(clock.ledger.attributes is attrs and attrs.initialized
                  and attrs.identity_ok(assignment,stdio), "attribute_unverified")
+        ctx,custody = clock.check_context(),clock._custody()
         _require(_bool(clock.ledger.call(clock.api.UpdateProcThreadAttribute, attrs.pointer, 0, key,
                                    c.cast(array, P), c.sizeof(array), None, None)), "attribute_update_unverified")
+        clock.check_context(ctx,custody)
+        _require(attrs.identity_ok(assignment,stdio) and attrs.initialized, "attribute_unverified")
+        h.claim("attribute_update:"+("job" if key==JOB_LIST else "handle"))
         h.client_preparing()
-        clock.sample()
+        clock.sample(ctx)
         h.client_preparing()
     return attrs
 
@@ -1502,11 +1649,13 @@ def _client_create(clock, lease, assignment, deferred):
     expected()
     ledger.create_attempted = True  # one admission even if preparation fails
     attrs = SECURITY_ATTRIBUTES(c.sizeof(SECURITY_ATTRIBUTES), None, 1)
+    ctx,custody = clock.check_context(),clock._custody()
     ledger.begin("stdin", (attrs,))
     stdin = ledger.adopt(ledger.call(api.CreateFileW, "NUL", 0x80000000, 3, c.byref(attrs), 3, 0x80, None))
     h.prepared = (stdin,)
+    clock.acquired(ctx,custody,(stdin,))
     h.client_preparing()
-    clock.sample()
+    clock.sample(ctx)
     h.client_preparing()
     _flags(clock, stdin, "stdin", 1)
     stdout_read, stdout_write = _pipe(clock, "stdout")
@@ -1516,11 +1665,7 @@ def _client_create(clock, lease, assignment, deferred):
     expected()
     _require(exe == _verified_executable(lease), "image_pin_unverified")
     # Fixed system directory only, never an environment-supplied path.
-    root_buf = c.create_unicode_buffer(32768)
-    count = clock.call(api.GetSystemWindowsDirectoryW, root_buf, len(root_buf))
-    _require(type(count) is int and 0 < count < len(root_buf) and len(root_buf.value)==count,
-             "environment_unverified")
-    root = root_buf.value
+    root = clock.call("windows_root")
     _require(len(root)>3 and ntpath.isabs(root) and ntpath.normpath(root)==root
              and not root.endswith("\\") and all(ord(ch)<=0xFFFF for ch in root), "environment_unverified")
     _local_path(root+"\\python.exe", "python.exe")  # same conservative lexical directory rules
@@ -1541,6 +1686,7 @@ def _client_create(clock, lease, assignment, deferred):
              and attributes.initialized and attributes.identity_ok(assignment_h,stdio), "attribute_unverified")
     ledger.process_info = pi
     ledger.launch_buffers = (app_buf, command, env_buf, cwd_buf, si, pi, attributes)
+    ctx,custody = clock.check_context(),clock._custody()
     ledger.begin("client_create", ledger.launch_buffers)
     # This exact fixed child call site is reachable only from the disabled
     # private role preparation helpers with injected fakes in tests.
@@ -1552,8 +1698,9 @@ def _client_create(clock, lease, assignment, deferred):
     client = _Client(process, thread, stdin, stdout_read, stdout_write, stderr_read, stderr_write, attributes)
     h.client = client
     h.remember("client",client)
+    clock.acquired(ctx,custody,(process,thread))
     _active_role(clock, _G, "_create_offer")
-    clock.sample()
+    clock.sample(ctx)
     _active_role(clock, _G, "_create_offer")
     _flags(clock, process, "child_process", 0)
     _active_role(clock, _G, "_create_offer")
@@ -1864,11 +2011,7 @@ class _RecorderHandoff(_Handoff):
         self.accepted_offer = offered
         self.remember("accepted_offer",offered)
         self.child = _duplicate_local(c0, self.guardian, offered)
-        query_h = c0.ledger.local(self.query, "job_query")
-        child_h = c0.ledger.local(self.child, "child_observation")
-        member = BOOL(-(2**31))
-        _require(_bool(c0.call(c0.api.IsProcessInJob, child_h, query_h, c.byref(member)))
-                 and member.value == 1, "membership_unverified")
+        c0.call("membership")
         self.membership_witness = self.child
         self.remember("membership_witness",self.child)
         c0.wait(self.child, "child_observation", initial=True)
