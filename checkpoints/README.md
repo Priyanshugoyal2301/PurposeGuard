@@ -82,3 +82,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Offline real-dependency reviewer report](PG-UI-0004.md): fresh demo HTML and pure evidence rendering, 439 Linux tests, 20/20 gates, 2,095 hard checks. DOM and CSS reviewed; actual Windows browser viewport checks pending.
 
 [Offline reproducibility source kit](PG-PACK-0001.md): 288 reviewed source files in deterministic ZIP, independent audit and unpacked-source release gates 20/20, 453 Linux units, 266 hard tests. No publisher authentication, dependency lock or production deployment.
+
+[Same-contract recorded-run comparison](PG-COMPARE-0001.md): two local replay reports with exact input digests and side-local witness IDs; 462 Linux tests, 20/20 gates and 175 hard cases. No authentication or equivalent coverage claim.
