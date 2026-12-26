@@ -109,6 +109,8 @@ The [guided demo](checkpoints/PG-DEMO-0001.md) uses only the pinned benign fixtu
 
 Open the generated [guided preview](demo/PurposeGuard-Guided-Preview.html), [guided export](demo/PurposeGuard-Guided-Export.html), or [blocked review](demo/PurposeGuard-Guided-Blocked.html). They illustrate actual scoped evidence versus a checklist that has no execution. See [guided report checkpoint](checkpoints/PG-UI-0003.md). To generate a new local HTML review, run `python -B -m purposeguard.review_report --task preview --read allow --write deny --reviewed --out new-review.html`.
 
+**Offline reproducibility kit:** from a reviewed, stable checkout, run `python -B -m purposeguard source-kit --out purposeguard-source.zip`. The explicit inventory excludes local workspace and private artifacts. Use an independently trusted checkout to run `python -B -m purposeguard source-kit --check purposeguard-source.zip` (no extraction); a consistent kit does not authenticate its contents. See [reproduction guide](release/README.md).
+
 The [working thesis manuscript](docs/12-thesis-draft.md) and [reproducibility record](docs/11-reproducibility-record.md) summarize the measured evidence and remaining qualification gates.
 
 Run `python -m purposeguard --help` for the unified offline CLI. The fixed module commands used in older checkpoints remain available to reproduce those results.

@@ -10,3 +10,4 @@ benchmark/journal-control-v1/oracle.json -text
 benchmark/journal-control-v1/PROTOCOL.md text eol=lf
 benchmark/holdout-v1/** -text
 purposeguard/holdout_pcm_worker.py text eol=lf
+release/source-kit-files.json text eol=lf
