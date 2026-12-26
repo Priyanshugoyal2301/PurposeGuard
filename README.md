@@ -23,7 +23,11 @@ Follow the **write** across the three panels:
 
 Compare the [blocked guided export](demo/PurposeGuard-Guided-Blocked.html): the guided demo refuses to start its own task when a required write is denied. Unlike the deny replay, it has **no execution and no findings**. The dashboard's research panel quotes a separate frozen comparison; it does not rerun it. See the [demo guide](docs/13-demo-walkthrough.md) for how to present the evidence.
 
-## Verified checkpoint: December 25, 2026
+## Verified checkpoint: December 26, 2026
+
+[PG-VERIFY-0005](checkpoints/PG-VERIFY-0005.md) records **20/20 offline release checks** on the original Windows checkout for the restored candidate `8e3242b`. Discovery found 494 tests: **492 applicable tests passed**, with two expected Linux-only skips. Independent checks included 34 public CLI invocations, 313 source-kit files checked byte for byte against the checkout, and four offline browser viewport checks. No VM was started or changed. These regression results do not qualify live runtime containment; independent running-VM supervision and shutdown remain open. For subsequent work, use the [project state](PROJECT_STATE.md) and [checkpoint index](checkpoints/README.md).
+
+### Earlier verification: December 25, 2026
 
 [PG-VERIFY-0004](checkpoints/PG-VERIFY-0004.md) records 20/20 offline checks on Windows for the restored candidate `1935a3d`. Discovery found 387 tests; two Linux-only tests are skipped on Windows. The [ordinary-Linux checkpoint](checkpoints/PG-VM-0017.md) recorded 387/387 passing there. The fixed Linux process rehearsal was **not** a running-VM test. Live supervision and shutdown of a disposable VM must be verified before any further guest workload. For subsequent work, use the [project state](PROJECT_STATE.md) and [checkpoint index](checkpoints/README.md).
 
