@@ -282,8 +282,8 @@ class _Ledger:
     """
     def __init__(self):
         self.owners = []
-        self.pending = None
-        self.pending_buffers = ()
+        self.pending = self.pending_origin = None
+        self.pending_buffers = self.pending_returns = ()
         self.unavailable = False
         self.clock_started = self.handoff_claimed = self.job_setup_attempted = False
         self.inflight = None
@@ -296,41 +296,82 @@ class _Ledger:
         self.create_attempted = False
         self.foreign_assignment = None
 
+    @staticmethod
+    def owner_state(o):
+        return (o,o.origin,o.value,o.kind,o.closed,o.close_pending)
+
     def begin(self, kind, backing=()):
-        _require(not self.unavailable and self.pending is None and type(backing) is tuple
+        _require(not self.unavailable and self.pending is self.pending_origin is None
+                 and self.pending_returns == () and type(kind) is str and bool(kind)
+                 and type(backing) is tuple
                  and all(type(o) is _Owned and o.identity_ok() and not o.close_pending for o in self.owners),
                  "acquisition_unverified")
         self.pending = kind
         self.pending_buffers = backing
+        self.pending_origin = (kind,tuple(self.owner_state(o) for o in self.owners),backing)
+
+    def record_returns(self, outputs):
+        """Retain typed raw positive observations before any custody validation.
+
+        A pending raw value is evidence of a returned value, never an owned
+        handle or permission to close it. No raw value is published.
+        """
+        _require(self.pending_returns == () and type(outputs) is tuple and 0 < len(outputs) <= 2
+                 and all(type(pair) is tuple and len(pair)==2 and type(pair[0]) is str
+                         for pair in outputs), "acquisition_unverified")
+        self.pending_returns = tuple((kind,value) for kind,value in outputs if _handle(value))
+
+    def pending_ready(self):
+        _require(not self.unavailable and type(self.pending_origin) is tuple and len(self.pending_origin)==3
+                 and type(self.pending_origin[0]) is str and type(self.pending_origin[1]) is tuple
+                 and self.pending is self.pending_origin[0] and self.pending_buffers is self.pending_origin[2]
+                 and all(type(o) is _Owned and o.identity_ok() and not o.close_pending for o in self.owners),
+                 "acquisition_unverified")
+        # A returned value must not acquire authority from a corrupted or
+        # missing pre-call owner, even if the current table looks plausible.
+        current = tuple(self.owner_state(o) for o in self.owners)
+        _require(all(any(now[0] is state[0] and now[1] is state[1] and now[2:] == state[2:]
+                         for now in current) for state in self.pending_origin[1]), "acquisition_unverified")
+        return {state[2] for state in self.pending_origin[1]+current if state[2] is not None}
+
+    def complete_pending(self):
+        self.pending = self.pending_origin = None
+        self.pending_buffers = self.pending_returns = ()
 
     def adopt(self, value):
-        _require(not self.unavailable and self.pending is not None, "acquisition_unverified")
-        _require(_handle(value) and all(o.identity_ok() for o in self.owners)
-                 and not any(o.value is not None and o.value == value for o in self.owners),
-                 "acquisition_unverified")
-        owner = _Owned(value, self.pending)
-        self.owners.append(owner)
-        self.pending = None
-        self.pending_buffers = ()
+        kind = (self.pending_origin[0] if type(self.pending_origin) is tuple and len(self.pending_origin)==3
+                and type(self.pending_origin[0]) is str else "unverified")
+        self.record_returns(((kind,value),))
+        try:
+            prior = self.pending_ready()
+            _require(_handle(value) and value not in prior, "acquisition_unverified")
+            owner = _Owned(value,kind)
+            self.owners.append(owner)
+        except _Failure:
+            if self.pending_returns:
+                self.unavailable = True
+            raise
+        self.complete_pending()
         return owner
 
     def adopt_group(self, outputs):
-        """Register each distinct known local return before rejecting partial output."""
-        _require(not self.unavailable and self.pending is not None and type(outputs) is tuple
-                 and 0 < len(outputs) <= 2 and all(o.identity_ok() for o in self.owners),
-                 "acquisition_unverified")
-        result = []
-        good = True
-        for kind, value in outputs:
-            if (_handle(value) and not any(x.value is not None and x.value == value for x in self.owners)):
-                owner = _Owned(value, kind)
-                self.owners.append(owner)
-                result.append(owner)
-            else:
-                good = False
-        _require(good and len(result) == len(outputs), "acquisition_unverified")
-        self.pending = None
-        self.pending_buffers = ()
+        """Retain raw positives; adopt only verified distinct local returns."""
+        self.record_returns(outputs)
+        try:
+            prior = self.pending_ready()
+            values = tuple(value for _,value in self.pending_returns)
+            _require(len(set(values)) == len(values) and not set(values).intersection(prior),
+                     "acquisition_unverified")
+            result = []
+            for kind,value in self.pending_returns:
+                result.append(_Owned(value,kind))
+                self.owners.append(result[-1])
+            _require(len(result)==len(outputs), "acquisition_unverified")
+        except _Failure:
+            if self.pending_returns:
+                self.unavailable = True
+            raise
+        self.complete_pending()
         return tuple(result)
 
     def local(self, owner, kind):
@@ -353,12 +394,13 @@ class _Ledger:
     def close_known(self, api, owners):
         failure = False
         for owner in owners:
+            if owner is not None:
+                _require(type(owner) is _Owned and any(x is owner for x in self.owners), "owner_unverified")
             if self.unavailable:
                 failure = True
                 break
             if owner is None:
                 continue
-            _require(type(owner) is _Owned and any(x is owner for x in self.owners), "owner_unverified")
             try:
                 _require(owner.identity_ok(), "owner_unverified")
                 if not owner.closed:
@@ -772,9 +814,9 @@ class _Clock:
         h,ctx = self._bound_handoff,self.inflight
         try:
             _require(self.api is api and self.ledger is ledger and self.binding is binding
-                     and self.role == role and self.handoff is h and not self.failed
-                     and not ledger.unavailable and not ledger.native_active and ledger.pending is None
-                     and ledger.pending_buffers == () and ledger.inflight is ctx
+                     and type(role) is int and self.role is role and self.handoff is h and not self.failed
+                     and not ledger.unavailable and not ledger.native_active and ledger.pending is ledger.pending_origin is None
+                     and ledger.pending_buffers == ledger.pending_returns == () and ledger.inflight is ctx
                      and (expected is _CAPTURE_CONTEXT or ctx is expected)
                      and all(type(o) is _Owned and o.identity_ok() and not o.close_pending
                              for o in ledger.owners)
@@ -1320,7 +1362,7 @@ class _Offer:
 
 def _active_role(clock, role, action, claim=None):
     """Private fixed action guard, not a new general native execution API."""
-    _require(type(clock) is _Clock and clock.role == role
+    _require(type(clock) is _Clock and type(role) is int and clock.role is role
              and type(clock.handoff) is (_RecorderHandoff if role == _R else _GuardianHandoff),
              "native_phase_unverified")
     handoff = clock.handoff
@@ -1457,12 +1499,19 @@ def _job_setup(clock, guardian):
     ctx,custody = clock.check_context(),clock._custody()
     ledger.begin("foreign_assignment", (value,))
     ok = ledger.call(api.DuplicateHandle, current, setup.value, guardian_h, c.byref(value), JOB_ASSIGN, 0, 0)
-    _require(_bool(ok) and _handle(value.value), "assignment_unverified")
-    # The numeric value belongs to the guardian table. Do not adopt or close
-    # it as a recorder-local handle, even if its number equals a local one.
+    _require(_bool(ok), "assignment_unverified")
+    ledger.record_returns((("foreign_assignment",value.value),))
+    try:
+        # This value is from the other table, so local alias comparison is
+        # deliberately not an ownership test for it.
+        ledger.pending_ready()
+        _require(_handle(value.value), "assignment_unverified")
+    except _Failure:
+        if ledger.pending_returns:
+            ledger.unavailable = True
+        raise
     ledger.foreign_assignment = value.value
-    ledger.pending = None
-    ledger.pending_buffers = ()
+    ledger.complete_pending()
     clock.check_context(ctx,custody)
     _active_role(clock, _R, "_grant")
     clock.sample(ctx)
@@ -1589,8 +1638,7 @@ def _attributes(clock, assignment, stdio):
     ok = clock.ledger.call(clock.api.InitializeProcThreadAttributeList, attrs.pointer, 2, 0, c.byref(size))
     _require(_bool(ok), "attribute_init_unverified")
     attrs.initialized = True
-    clock.ledger.pending = None
-    clock.ledger.pending_buffers = ()
+    clock.ledger.complete_pending()
     clock.check_context(ctx,custody)
     h.client_preparing()
     clock.sample(ctx)
@@ -1710,8 +1758,8 @@ def _client_create(clock, lease, assignment, deferred):
 
 def _exact_live(ledger, expected):
     """Identity, not kind-count matching. Closed historical entries may remain."""
-    _require(type(expected) is tuple and ledger.pending is None and ledger.pending_buffers == ()
-             and not ledger.unavailable and all(type(o) is _Owned and o.identity_ok() and not o.close_pending
+    _require(type(expected) is tuple and ledger.pending is ledger.pending_origin is None
+             and ledger.pending_buffers == ledger.pending_returns == () and not ledger.unavailable and all(type(o) is _Owned and o.identity_ok() and not o.close_pending
                  for o in ledger.owners),
              "owner_inventory_unverified")
     live = tuple(o for o in ledger.owners if o.value is not None)
@@ -1732,8 +1780,8 @@ class _Action:
 class _Handoff:
     """Role-specific fixed state machine; explicit deferred control/pin owners."""
     def __init__(self, clock, frames, role, control_read, control_write, image=None, extra=()):
-        _require(type(clock) is _Clock and type(frames) is _Frames and frames.role == role
-                 and frames.binding == clock.binding and clock.role == role and frames.next == _GRANT
+        _require(type(clock) is _Clock and type(frames) is _Frames and type(role) is int and frames.role is role
+                 and frames.binding == clock.binding and clock.role is role and frames.next == _GRANT
                  and not clock.failed and not clock.ledger.unavailable
                  and not clock.ledger.handoff_claimed and frames.handoff is None
                  and clock.handoff is None, "handoff_binding")
@@ -1776,7 +1824,7 @@ class _Handoff:
         _require(self.clock is clock and self.frames is frames and clock.api is api
                  and clock.ledger is ledger and clock.binding is binding and frames.binding is frame_binding
                  and clock.handoff is self and frames.handoff is self
-                 and clock.role == frames.role == role
+                 and type(role) is int and clock.role is frames.role is role
                  and all(getattr(self, name, None) is value for name,value in self._originals),
                  "owner_binding_unverified")
         if self._bound_image is not None:

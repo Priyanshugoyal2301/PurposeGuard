@@ -1397,3 +1397,86 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertIsNotNone(f.r.setup)
             self.assertTrue(f.r.failed)
             self.assertEqual(f.w.calls[-1][:2],(1,name))
+
+    def test_positive_raw_return_retained_when_prior_owner_corrupted(self):
+        for mode in ("job","stdin","pi","foreign"):
+            f=Fixture()
+            if mode in ("stdin","pi"):f.through_grant()
+            api,ledger=(f.r_api,f.rl) if mode in ("job","foreign") else (f.g_api,f.gl)
+            prior=f.guardian if mode in ("job","foreign") else f.g.assignment
+            before_value=prior.value
+            method={"job":"CreateJobObjectW","stdin":"CreateFileW","pi":"CreateProcessW",
+                    "foreign":"DuplicateHandle"}[mode]
+            original=getattr(api,method)
+            observed=[];stopped=[]
+            def mutate(*args):
+                result=original(*args)
+                if mode=="foreign" and args[4]!=m.JOB_ASSIGN:
+                    return result
+                if mode=="pi":
+                    observed.extend((("child_process",args[-1]._obj.hProcess),
+                                     ("child_thread",args[-1]._obj.hThread)))
+                elif mode=="foreign":
+                    observed.append(("foreign_assignment",args[3]._obj.value))
+                else:
+                    observed.append(("job_setup" if mode=="job" else "stdin",result))
+                prior.value=7777
+                stopped.append(len(f.w.calls))
+                return result
+            setattr(api,method,mutate)
+            with self.assertRaises(m._Failure):
+                if mode in ("job","foreign"):f.r.grant()
+                else:f.g.create_offer()
+            self.assertEqual(len(stopped),1,mode)
+            self.assertEqual(len(f.w.calls),stopped[0],mode)
+            self.assertEqual(ledger.pending_returns,tuple(observed),mode)
+            self.assertTrue(any(state[0] is prior and state[2]==before_value
+                                for state in ledger.pending_origin[1]),mode)
+            self.assertTrue(ledger.unavailable,mode)
+            if mode=="foreign":
+                self.assertIsNone(ledger.foreign_assignment)
+            else:
+                self.assertFalse(any(o.value==raw for _,raw in observed for o in ledger.owners),mode)
+            if mode=="pi":
+                self.assertEqual(ledger.process_info.hProcess,observed[0][1])
+                self.assertEqual(ledger.process_info.hThread,observed[1][1])
+                self.assertIsNotNone(ledger.launch_buffers)
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):ledger.close_known(api,(prior,))
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(ledger.pending_returns,tuple(observed))
+
+    def test_raw_alias_is_not_owned_and_pending_evidence_cannot_be_replaced(self):
+        ledger=m._Ledger()
+        original=owner(ledger,"retained",101)
+        ledger.begin("pair")
+        with self.assertRaises(m._Failure):
+            ledger.adopt_group((("first",101),("second",202)))
+        self.assertEqual(ledger.pending_returns,(("first",101),("second",202)))
+        self.assertEqual(ledger.owners,[original])
+        self.assertTrue(ledger.unavailable)
+        with self.assertRaises(m._Failure):ledger.adopt(303)
+        self.assertEqual(ledger.pending_returns,(("first",101),("second",202)))
+        ledger=m._Ledger()
+        ledger.begin("pair")
+        with self.assertRaises(m._Failure):ledger.adopt_group((("first",101),("second",101)))
+        self.assertEqual(ledger.pending_returns,(("first",101),("second",101)))
+        self.assertEqual(ledger.owners,[])
+        self.assertTrue(ledger.unavailable)
+
+    def test_runtime_role_substitution_equal_numeric_value_is_not_exact_role(self):
+        class OtherInt(int):
+            pass
+        for role in (m._R,m._G):
+            for ref in ("clock","frames"):
+                for replacement in (float(role),OtherInt(role))+( (True,) if role==m._R else () ):
+                    f=Fixture()
+                    clock,frames,handoff=(f.rc,f.rf,f.r) if role==m._R else (f.gc,f.gf,f.g)
+                    if role==m._G:f.through_grant()
+                    setattr(clock if ref=="clock" else frames,"role",replacement)
+                    before=len(f.w.calls)
+                    with self.assertRaises(m._Failure):
+                        if role==m._R:handoff.grant()
+                        else:handoff.create_offer()
+                    self.assertEqual(len(f.w.calls),before)
+                    self.assertTrue(handoff.failed)
