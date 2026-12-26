@@ -190,6 +190,12 @@ class JobBindingTests(unittest.TestCase):
                     self.assertEqual(names(r).count("G.create_process"), int(index(self.rows, e.operation)
                                          >= index(self.rows, "G.create_process")))
                     self.assertFalse(any("terminate" in op or "kill" in op for op in names(r)))
+                    position = names(r).index(e.operation)
+                    self.assertNotIn(e.operation[0], {op[0] for op in names(r)[position+1:]})
+                    self.assertIn(e.operation[0], r["unavailable_roles"])
+                    if status == "guardian_lost":
+                        self.assertIn("G", r["unavailable_roles"])
+                        self.assertNotIn("G", {op[0] for op in names(r)[position+1:]})
             self.check_bad(alter(self.rows, e.operation, value=object()))
         for i in range(len(self.rows)):
             self.check_bad(self.rows[:i])
@@ -282,6 +288,31 @@ class JobBindingTests(unittest.TestCase):
         r = self.check_bad(alter(self.rows, "G.close_job_assign", value=False))
         self.assertNotIn("R.close_process",names(r))
         self.assertFalse(r["sealed"])
+
+    def test_unresolved_cleanup_never_credits_impossible_same_actor_closes(self):
+        for i, event in enumerate(self.rows):
+            if ".close_" not in event.operation and event.operation != "G.delete_attributes":
+                continue
+            for status in ("guardian_lost", "timeout", "interrupted"):
+                fault = alter(self.rows, event.operation, status=status)
+                full = self.check_bad(fault, status)
+                stopped = self.check_bad(fault[:i+1], status)
+                self.assertEqual(full["retained_symbolic_handles"], stopped["retained_symbolic_handles"])
+                self.assertEqual(full["attribute_list_retained"], stopped["attribute_list_retained"])
+                self.assertEqual(full["unavailable_roles"], stopped["unavailable_roles"])
+                self.assertEqual(names(full), names(stopped))
+                self.assertNotIn("G.seal", names(full)[i+1:])
+        # An actual returned CLOSE failure does not make the trusted actor
+        # unavailable, so other separately owned safe close attempts continue.
+        for op, later in (("G.delete_attributes", "G.close_stdout_write"),
+                          ("G.close_process", "G.close_job_assign"),
+                          ("R.close_job_query", "R.close_guardian")):
+            returned = self.check_bad(alter(self.rows, op, value=False))
+            lost = self.check_bad(alter(self.rows, op, status="guardian_lost"))
+            self.assertIn(later, names(returned))
+            self.assertNotIn(later, names(lost))
+            self.assertGreater(lost["retained_symbolic_handles"], returned["retained_symbolic_handles"])
+            self.assertNotIn(op[0], returned["unavailable_roles"])
 
     def test_known_negatives_can_settle_but_never_promote(self):
         bad = alter(self.rows, "G.capture", value=(b"wrong", b"", True, True))

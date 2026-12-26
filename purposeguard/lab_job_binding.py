@@ -155,7 +155,7 @@ class _Mock:
                  and _tick_value(b.arm + 10 * b.frequency), "invalid_binding")
         _require(type(returns) is tuple and 0 < len(returns) <= 80, "invalid_returns")
         self.b, self.returns = b, returns
-        self.calls, self.owned = [], set()
+        self.calls, self.owned, self.unavailable = [], set(), set()
         self.attrs = self.create_pending = self.sealed = False
         self.i, self.last, self.role = 0, b.arm, "R"
         self.grant_tick = None
@@ -172,18 +172,28 @@ class _Mock:
                 and type(value.inheritable) is bool and value.inheritable is expected[2])
 
     def _call(self, op, *args):
+        role = op[0]
+        _require(role not in self.unavailable, "actor_unavailable")
         self.calls.append((op, args))
-        _require(self.i < len(self.returns), "missing_mock_return")
-        e = self.returns[self.i]
-        self.i += 1
-        _require(type(e) is MockReturn and type(e.ordinal) is int and e.ordinal == self.i
-                 and type(e.operation) is str and e.operation == op
-                 and type(e.run_epoch) is str and e.run_epoch == self.b.run_epoch
-                 and type(e.review_epoch) is str and e.review_epoch == self.b.review_epoch,
-                 "wrong_mock_return")
-        _require(type(e.status) is str and e.status in ("returned", "interrupted", "guardian_lost", "timeout"),
-                 "invalid_mock_status")
-        _require(e.status == "returned", e.status if e.status != "returned" else "mock_failed")
+        try:
+            _require(self.i < len(self.returns), "missing_mock_return")
+            e = self.returns[self.i]
+            self.i += 1
+            _require(type(e) is MockReturn and type(e.ordinal) is int and e.ordinal == self.i
+                     and type(e.operation) is str and e.operation == op
+                     and type(e.run_epoch) is str and e.run_epoch == self.b.run_epoch
+                     and type(e.review_epoch) is str and e.review_epoch == self.b.review_epoch,
+                     "wrong_mock_return")
+            _require(type(e.status) is str and e.status in ("returned", "interrupted", "guardian_lost", "timeout"),
+                     "invalid_mock_status")
+            if e.status == "guardian_lost":
+                self.unavailable.add("G")
+            _require(e.status == "returned", e.status if e.status != "returned" else "mock_failed")
+        except (_Failure, AttributeError):
+            # No proven return: this role might still be blocked in its call.
+            # A returned BOOL failure is handled later and does not set this.
+            self.unavailable.add(role)
+            raise
         return e
 
     def _clock(self, e):
@@ -397,6 +407,7 @@ def simulate(binding, returns):
     return dict(result="mock_not_ready" if reason else "mock_sequence_complete", reason=reason,
                 cleanup="mock_settled" if settled else "cleanup_unverified",
                 retained_symbolic_handles=len(mock.owned) if mock else 0,
+                unavailable_roles=tuple(sorted(mock.unavailable)) if mock else (),
                 attribute_list_retained=mock.attrs if mock else False,
                 create_pending=mock.create_pending if mock else False,
                 sealed=mock.sealed if mock else False, new_admissions_blocked=True,
