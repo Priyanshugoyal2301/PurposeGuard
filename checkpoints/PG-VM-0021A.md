@@ -47,3 +47,9 @@ The counts repeated across interpreters are not additional independent samples. 
 ## Source distribution refresh (PG-PACK-0002)
 
 The preceding 326-path inventory intentionally excluded this checkpoint, model and tests. In this narrowly scoped refresh, add exactly those three reviewed regular files to the sorted inventory and update its integrity pin, without changing the frozen model or test bytes or expanding the released workspace. All eight prior intentionally excluded paths stay excluded. Verify a deterministic pair of builds, archive member hashes and exact Git bytes, then validate the independently unpacked kit with its fixed offline release checks. Record the archive's originating checkout and its actual results separately to avoid a self-referential archive hash. No deployment or publication is implied.
+
+### Measured packaging result
+
+Exact clean packaging checkout `4b2bb15dc4156f117744b4299db77100bafaaff1`, inventory SHA-256 `6c33ae3975f3abcad744fe7e5aed19f0aa76982948a5c2b3f28eee76b56c48cf`. Two builds through the fixed `source-kit --out` entry point were byte-identical: 1,719,429 bytes, archive SHA-256 `31a1af98fcfe720b198f760d718b3ffb9d53efb1a7f6a15f67d9d420cd02e2bf`. The public `source-kit --check` command passed on Linux Python 3.12.16 and 3.13.5. An independent inventory reviewer confirmed 329/329 exact Git file bytes (1,630,829 payload bytes), sole 43,158-byte manifest, 330 total members, CRCs, canonical member metadata and unchanged eight exclusions. The original model/test blobs remain unchanged.
+
+A fresh independently byte-checked unpack without Git metadata, using the already provisioned Linux Python 3.12.16 development dependencies, passed all 22 fixed offline release checks including unit discovery. No dependency installation, deployment, Windows run, controller, VM or guest action was involved. This results-only record postdates the archived checkout; its digest is not a claim about a later kit built from this record.
