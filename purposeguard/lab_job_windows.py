@@ -761,7 +761,7 @@ class _Clock:
 
     def grant_at(self, tick):
         try:
-            _require(not self.failed and self.grant is None and _tick(tick)
+            _require(not self.failed and self.grant is None and not self.ticket_closed and _tick(tick)
                      and self.binding.arm <= tick <= self.last
                      and tick-self.binding.arm < self.binding.frequency*6
                      and self.last-tick+int(self.role == _G) < self.binding.frequency*2, "grant_deadline")
@@ -787,27 +787,41 @@ class _Clock:
         return result, error
 
     def close_many(self, owners):
-        _require(self.ledger.pending is None, "cleanup_unverified")
+        _require(type(self.handoff) in (_RecorderHandoff,_GuardianHandoff)
+                 and type(owners) is tuple and bool(owners) and not self.failed
+                 and self.ledger.pending is None and not self.ledger.unavailable, "cleanup_unverified")
+        self.handoff.validate_closes(owners)
+        # Entire role-owned group and exit proof are checked BEFORE closing
+        # anything. A malformed mixed group must not release an earlier
+        # independent witness while discovering a later bad owner.
+        for owner in owners:
+            self._close_ready(owner)
         first = None
         for owner in owners:
             if self.failed or self.ledger.unavailable:
                 first = first or "cleanup_unverified"
                 break
+            # Only positively returned FALSE permits other already validated,
+            # separately owned safe attempts. Identity/clock ambiguity does not.
+            self.handoff.assert_originals()
+            self._close_ready(owner)
+            self.sample()
+            self.handoff.assert_originals()
+            self._close_ready(owner)
             try:
-                _require(type(owner) is _Owned and owner.value is not None and not owner.close_pending
-                         and any(x is owner for x in self.ledger.owners), "owner_unverified")
-                if owner.kind in ("child_process", "child_observation", "guardian_process"):
-                    _require(any(x is owner for x, _ in self.exit_codes), "exit_unverified")
-                self.sample()
                 self.ledger.close_known(self.api, (owner,))
             except _Failure:
                 first = first or "cleanup_unverified"
-            if not self.ledger.unavailable:
-                try:
-                    self.sample()
-                except _Failure:
-                    first = first or "cleanup_unverified"
+            if self.ledger.unavailable or owner.close_pending:
+                break
+            self.sample()
         _require(first is None, "cleanup_unverified")
+
+    def _close_ready(self, owner):
+        _require(type(owner) is _Owned and owner.identity_ok() and not owner.closed and not owner.close_pending
+                 and any(x is owner for x in self.ledger.owners), "owner_unverified")
+        if owner.kind in ("child_process", "child_observation", "guardian_process"):
+            _require(any(x is owner for x, _ in self.exit_codes), "exit_unverified")
 
     def wait(self, owner, kind, initial=False):
         value = self.ledger.local(owner, kind)
@@ -1080,11 +1094,14 @@ def _job_setup(clock, guardian):
     _require(type(clock) is _Clock and clock.role == _R, "job_setup_unverified")
     api, ledger = clock.api, clock.ledger
     guardian_h = ledger.local(guardian, "guardian_process")
-    _require(not ledger.job_setup_attempted, "job_setup_unverified")
+    _require(type(clock.handoff) is _RecorderHandoff and clock.handoff.guardian is guardian
+             and clock.handoff.phase == "ready" and not ledger.job_setup_attempted, "job_setup_unverified")
     ledger.job_setup_attempted = True
     clock.sample()
     ledger.begin("job_setup")
     setup = ledger.adopt(ledger.call(api.CreateJobObjectW, None, None))
+    clock.handoff.setup = setup
+    clock.handoff.remember("setup", setup)
     clock.sample()
     _flags(clock, setup, "job_setup", 0)
     limits = EXTENDED_LIMIT()
@@ -1095,6 +1112,8 @@ def _job_setup(clock, guardian):
     current = clock.call(api.GetCurrentProcess)
     _require(type(current) is int and current == 2**64-1, "current_process_unverified")
     query = _duplicate_local(clock, setup)
+    clock.handoff.query = query
+    clock.handoff.remember("query", query)
     check, size = EXTENDED_LIMIT(), DWORD(_DWORD_CANARY)
     check.BasicLimitInformation.LimitFlags = check.BasicLimitInformation.ActiveProcessLimit = _DWORD_CANARY
     _require(_bool(clock.call(api.QueryInformationJobObject, query.value, EXTENDED_LIMIT_CLASS,
@@ -1187,7 +1206,7 @@ def _attributes(clock, assignment, stdio):
     return attrs
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class _Client:
     process: _Owned
     thread: _Owned
@@ -1286,6 +1305,9 @@ class _Handoff:
         self.clock, self.frames = clock, frames
         self.phase, self.failed = "ready", False
         self.control_read, self.control_write = control_read, control_write
+        self.image = image
+        self._originals = (("control_read",control_read),("control_write",control_write),("image",image))
+        self._bound_image = None
         self.control_reader = self.writer = self.outbound = None
         ledger = clock.ledger
         ledger.local(control_read, "control_read")
@@ -1296,11 +1318,35 @@ class _Handoff:
             ledger.local(image.executable, "pinned_image")
             ledger.local(image.dll, "pinned_image")
             self.deferred += (image.executable, image.dll)
+            self._bound_image = (image, image.path, image.executable, image.dll)
+        self.remember("deferred", self.deferred)
         _require(ledger.attributes is None and ledger.process_info is None and ledger.launch_buffers is None
                  and not ledger.create_attempted and not ledger.job_setup_attempted
                  and ledger.foreign_assignment is None, "owner_inventory_unverified")
         _exact_live(ledger, self.deferred + extra)
         frames.handoff = clock.handoff = self
+
+    def remember(self, name, value):
+        _require(not any(n == name for n, _ in self._originals), "owner_binding_unverified")
+        self._originals += ((name, value),)
+
+    def assert_originals(self):
+        _require(all(getattr(self, name, None) is value for name,value in self._originals),
+                 "owner_binding_unverified")
+        if self._bound_image is not None:
+            image,path,exe,dll = self._bound_image
+            _require(self.image is image and _verified_executable(image) == path
+                     and image.executable is exe and image.dll is dll, "image_lease_unverified")
+            self.clock.ledger.local(exe,"pinned_image")
+            self.clock.ledger.local(dll,"pinned_image")
+
+    def validate_closes(self, owners):
+        _require(not self.failed and not self.frames.failed and not self.clock.failed
+                 and not self.clock.ledger.unavailable, "cleanup_unverified")
+        self.assert_originals()
+        expected = self.close_group()
+        _require(len(owners) == len(expected) and all(x is y for x,y in zip(owners,expected)),
+                 "cleanup_group_unverified")
 
     def _step(self, before, after, action, *args):
         try:
@@ -1366,11 +1412,15 @@ class _RecorderHandoff(_Handoff):
     def __init__(self, clock, frames, guardian, control_read, control_write, image=None):
         clock.ledger.local(guardian, "guardian_process")
         super().__init__(clock, frames, _R, control_read, control_write, image, (guardian,))
-        self.guardian, self.query, self.child = guardian, None, None
+        self.guardian, self.setup, self.query, self.child = guardian, None, None, None
+        self.remember("guardian", guardian)
         self.negative = None
         self.remote_admission_possible = self.grant_delivery_uncertain = False
 
     def _expect(self, stage):
+        self.assert_originals()
+        if stage in ("base","job","observation"):
+            _require(not self.clock.ticket_closed, "ticket_unverified")
         expected = self.deferred
         if stage != "terminal":
             expected += (self.guardian,)
@@ -1384,10 +1434,30 @@ class _RecorderHandoff(_Handoff):
             _require(self.query.value is self.guardian.value is None, "owner_inventory_unverified")
         _exact_live(self.clock.ledger, expected)
 
+    def close_group(self):
+        c0 = self.clock
+        if self.phase == "ready":
+            _require(self.setup is not None and self.query is not None and not c0.ticket_closed
+                     and c0.account_stage == 1 and _handle(c0.ledger.foreign_assignment),
+                     "cleanup_group_unverified")
+            _exact_live(c0.ledger,self.deferred+(self.guardian,self.setup,self.query))
+            return (self.setup,)
+        if self.phase == "ack":
+            _require(self.frames.next == _FINISH and type(self.control_reader) is _Reader
+                     and self.control_reader.consumed and self.control_reader.ordinal == _SEALED,
+                     "cleanup_group_unverified")
+            self._expect("observation")
+            return (self.child,)
+        if self.phase == "finish":
+            _require(c0.ticket_closed and c0.account_stage == 3, "cleanup_group_unverified")
+            self._expect("after_child")
+            return (self.query,self.guardian)
+        raise _Failure("cleanup_group_unverified")
+
     def _check_outbound(self, ordinal, tick, handle, code, flags):
         c0 = self.clock
         if ordinal == _GRANT:
-            _require(self.phase == "grant" and tick == c0.grant
+            _require(self.phase == "grant" and not c0.ticket_closed and tick == c0.grant
                      and handle == c0.ledger.foreign_assignment, "frame_write_unverified")
             self._expect("job")
         elif ordinal == _ACK:
@@ -1426,6 +1496,7 @@ class _RecorderHandoff(_Handoff):
         _, foreign, _, _ = self.receive_owned(raw)
         offered = _Offer(c0.binding, foreign)
         self.child = _duplicate_local(c0, self.guardian, offered)
+        self.remember("child", self.child)
         query_h = c0.ledger.local(self.query, "job_query")
         child_h = c0.ledger.local(self.child, "child_observation")
         member = BOOL(-(2**31))
@@ -1490,6 +1561,9 @@ class _GuardianHandoff(_Handoff):
         self.stdout = self.stderr = None
 
     def _expect(self, stage):
+        self.assert_originals()
+        if stage in ("base","assignment","created","capturing"):
+            _require(not self.clock.ticket_closed, "ticket_unverified")
         expected = self.deferred
         if stage in ("assignment","created","capturing"):
             expected += (self.assignment,)
@@ -1510,13 +1584,28 @@ class _GuardianHandoff(_Handoff):
                      "owner_inventory_unverified")
         _exact_live(self.clock.ledger, expected)
 
+    def close_group(self):
+        if self.phase == "offer":
+            self._expect("created")
+            _require(self.frames.next == _SEALED and not self.client.attributes.initialized
+                     and not self.client.attributes.delete_pending, "cleanup_group_unverified")
+            return (self.client.stdin,self.client.stdout_write,self.client.stderr_write)
+        if self.phase == "capture":
+            self._expect("capturing")
+            _require(self.stdout.eof and self.stderr.eof and not self.stdout.failed
+                     and not self.stderr.failed, "cleanup_group_unverified")
+            return (self.client.process,self.client.thread,self.client.stdout_read,
+                    self.client.stderr_read,self.assignment)
+        raise _Failure("cleanup_group_unverified")
+
     def _check_outbound(self, ordinal, tick, handle, code, flags):
         if ordinal == _OFFER:
             _require(self.phase == "offer" and handle == self.client.process.value
                      and not self.clock.ticket_closed, "frame_write_unverified")
             self._expect("created")
         elif ordinal == _SEALED:
-            _require(self.phase == "sealed" and any(o is self.client.process and c0 == code
+            _require(self.phase == "sealed" and not self.clock.ticket_closed
+                     and any(o is self.client.process and c0 == code
                      for o,c0 in self.clock.exit_codes) and self.stdout.eof and self.stderr.eof
                      and flags == int((bytes(self.stdout.data),bytes(self.stderr.data)) != (MARKER,b"")),
                      "frame_write_unverified")
@@ -1534,6 +1623,7 @@ class _GuardianHandoff(_Handoff):
         c0.grant_at(tick)
         c0.ledger.begin("job_assign")
         self.assignment = c0.ledger.adopt(handle)
+        self.remember("assignment",self.assignment)
         _flags(c0, self.assignment, "job_assign", 0)
         self._expect("assignment")
 
@@ -1544,6 +1634,7 @@ class _GuardianHandoff(_Handoff):
         self._expect("assignment")
         c0 = self.clock
         self.client = _client_create(c0, self.image, self.assignment, self.deferred)
+        self.remember("client",self.client)
         self._expect("created")
         self.stdout = _Reader("stdout",c0,self.client.stdout_read)
         self.stderr = _Reader("stderr",c0,self.client.stderr_read)

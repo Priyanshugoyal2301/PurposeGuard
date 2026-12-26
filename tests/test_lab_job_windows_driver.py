@@ -907,3 +907,86 @@ class NativeHandoffTests(unittest.TestCase):
         with self.assertRaises(m._Failure):f.rl.close_known(f.r_api,(hold,))
         self.assertEqual(len(f.w.calls),before)
         self.assertFalse(hold.closed)
+
+    def test_original_verified_lease_object_and_path_cannot_be_substituted(self):
+        for path in (r"D:\Other\python.exe",r"C:\Other\python.exe",EXE):
+            f=Fixture();f.through_grant()
+            original=f.g.image
+            replacement=replace(original,path=path)
+            self.assertIsNot(replacement,original)
+            self.assertIs(replacement.executable,original.executable)
+            f.g.image=replacement
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertTrue(f.g.failed)
+            self.assertIs(f.g._bound_image[0],original)
+            self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
+
+    def test_premature_ticket_close_never_allows_ticket_frame_write(self):
+        for delta in (1,1000,50000):
+            f=Fixture();grant=f.r.grant()
+            f.rc.ticket_closed=True;f.w.tick=f.rc.grant+2*FREQ+delta
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):m._FrameWrite(f.rf,grant).write(f.rc,f.r_write)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertFalse(f.rf.written)
+            f=Fixture();f.through_capture();seal=f.g.seal()
+            f.gc.ticket_closed=True;f.w.tick=f.gc.grant+2*FREQ+delta
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):m._FrameWrite(f.gf,seal).write(f.gc,f.g_write)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertFalse(f.gf.written)
+        f=Fixture();f.through_grant();offer=f.g.create_offer();f.gc.ticket_closed=True
+        with self.assertRaises(m._Failure):m._FrameWrite(f.gf,offer)
+        f=Fixture();f.through_grant();ack=f.r.accept_offer(f.deliver(2,f.g.create_offer()))
+        f.rc.ticket_closed=True
+        with self.assertRaises(m._Failure):m._FrameWrite(f.rf,ack)
+        f=Fixture();f.rc.ticket_closed=True
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.r.grant()
+        self.assertEqual(len(f.w.calls),before)
+
+    def test_entire_mixed_close_group_prevalidated_before_first_witness(self):
+        for kind in ("foreign","mutated","unwaited","duplicate"):
+            f=Fixture();f.through_ack()
+            first=f.r.query; value=first.value
+            if kind=="foreign":
+                later=m._Owned(777,"guardian_process")
+            elif kind=="mutated":
+                later=f.guardian;later.value=777
+            elif kind=="unwaited":
+                later=f.r.child
+            else:
+                later=first
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.rc.close_many((first,later))
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(first.value,value)
+            self.assertFalse(first.closed)
+        # Even a known independent child exit is not permission to release
+        # the recorder duplicate before the exact SEALED frame was consumed.
+        f=Fixture();f.through_capture()
+        f.rc.wait(f.r.child,"child_observation")
+        f.rc.exit_code(f.r.child,"child_observation")
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.rc.close_many((f.r.child,))
+        self.assertEqual(len(f.w.calls),before)
+        self.assertFalse(f.r.child.closed)
+        # Mutate the later owner just after the final otherwise-correct
+        # independent account response; no earlier query witness is closed.
+        f=Fixture();f.through_capture()
+        f.g.accept_finish(f.deliver(1,f.r.settle(f.deliver(2,f.g.seal()))))
+        f.w.guardian["done"]=True
+        original=f.r_api.QueryInformationJobObject
+        def mutate(*args):
+            result=original(*args)
+            f.guardian.value=777
+            return result
+        f.r_api.QueryInformationJobObject=mutate
+        first=f.r.query;value=first.value
+        with self.assertRaises(m._Failure):f.r.finish_guardian()
+        self.assertEqual(first.value,value)
+        self.assertFalse(first.closed)
+        self.assertTrue(f.r.failed)
+        self.assertNotIn((1,"CloseHandle",(value,)),f.w.calls)
