@@ -1,0 +1,662 @@
+"""Injected fake native exports; inspect real ctypes marshaling without DLLs."""
+import ctypes as c
+from dataclasses import replace
+import unittest
+from unittest.mock import patch
+
+from purposeguard import lab_job_windows as m
+
+EXE = r"C:\Pinned Python\python.exe"
+ROOT = r"C:\Windows"
+FREQ = 1_000_000
+ARM = 100_000
+BIND = m._Trial(b"A"*16,b"B"*16,b"C"*16,FREQ,ARM)
+CURRENT = 2**64-1
+PASS = object()
+
+
+def out(ptr,value):
+    ptr._obj.value=value
+
+
+class World:
+    def __init__(self):
+        self.tick=ARM
+        self.calls=[]
+        self.fault={}
+        self.tables={1:{},2:{}}
+        self.next={1:1000,2:2000}
+        self.job={"flags":0,"limit":0,"total":0,"active":0}
+        self.guardian={"done":False,"code":0}
+        self.child={"done":False,"code":0}
+        self.rg={"data":bytearray(),"eof":False}
+        self.gr={"data":bytearray(),"eof":False}
+        self.pipes=[]
+        self.attr={}
+        self.launch=None
+
+    def add(self,role,kind,obj,flags=0,value=None):
+        if value is None:
+            value=self.next[role];self.next[role]+=1
+        assert value not in self.tables[role]
+        self.tables[role][value]=(kind,obj,flags)
+        return value
+
+    def entry(self,role,h,kind=None):
+        value=self.tables[role][h]
+        if kind is not None: assert value[0]==kind,(role,h,value[0],kind)
+        return value
+
+    def complete_child(self, data=m.MARKER, stderr=b"", code=0):
+        assert self.job["total"]==1 and self.job["active"]==1
+        self.child.update(done=True,code=code);self.job["active"]=0
+        self.pipes[0]["data"].extend(data);self.pipes[0]["eof"]=True
+        self.pipes[1]["data"].extend(stderr);self.pipes[1]["eof"]=True
+        self.tick+=500_000
+
+
+class Fake:
+    def __init__(self,w,role):
+        self.w,self.role,self.error=w,role,0
+        self.max_read=None
+
+    def event(self,name,*args):
+        self.w.calls.append((self.role,name,args))
+        fault=self.w.fault.get((self.role,name),PASS)
+        if isinstance(fault,BaseException): raise fault
+        return fault(*args) if callable(fault) else fault
+
+    def QueryPerformanceFrequency(self,p):
+        f=self.event("QueryPerformanceFrequency")
+        if f is not PASS:return f
+        out(p,FREQ);return 1
+
+    def QueryPerformanceCounter(self,p):
+        f=self.event("QueryPerformanceCounter")
+        if f is not PASS:return f
+        self.error=0  # last_error must have been collected before QPC
+        self.w.tick+=1000;out(p,self.w.tick);return 1
+
+    def GetCurrentProcess(self):
+        f=self.event("GetCurrentProcess")
+        return CURRENT if f is PASS else f
+
+    def GetHandleInformation(self,h,p):
+        f=self.event("GetHandleInformation",h)
+        if f is not PASS:return f
+        out(p,self.w.entry(self.role,h)[2]);return 1
+
+    def SetHandleInformation(self,h,mask,flags):
+        f=self.event("SetHandleInformation",h,mask,flags)
+        if f is not PASS:return f
+        kind,obj,old=self.w.entry(self.role,h)
+        assert mask==1 and flags==0
+        self.w.tables[self.role][h]=(kind,obj,old & ~mask)
+        return 1
+
+    def CreateJobObjectW(self,attrs,name):
+        f=self.event("CreateJobObjectW",attrs,name)
+        if f is not PASS:return f
+        assert self.role==1 and attrs is name is None
+        return self.w.add(1,"setup",self.w.job)
+
+    def SetInformationJobObject(self,h,cls,ptr,size):
+        f=self.event("SetInformationJobObject",h,cls,size)
+        if f is not PASS:return f
+        assert self.role==1 and cls==9 and size==144
+        self.w.entry(1,h,"setup")
+        v=ptr._obj
+        expected=m.EXTENDED_LIMIT()
+        expected.BasicLimitInformation.LimitFlags=8
+        expected.BasicLimitInformation.ActiveProcessLimit=1
+        assert bytes(v)==bytes(expected)
+        self.w.job.update(flags=8,limit=1)
+        return 1
+
+    def QueryInformationJobObject(self,h,cls,ptr,size,length):
+        f=self.event("QueryInformationJobObject",h,cls,size)
+        if f is not PASS:return f
+        _,job,_=self.w.entry(1,h,"query")
+        assert self.role==1 and job is self.w.job
+        if cls==9:
+            assert size==144
+            ptr._obj.BasicLimitInformation.LimitFlags=job["flags"]
+            ptr._obj.BasicLimitInformation.ActiveProcessLimit=job["limit"]
+        else:
+            assert cls==1 and size==48
+            ptr._obj.TotalProcesses=job["total"];ptr._obj.ActiveProcesses=job["active"]
+        out(length,size);return 1
+
+    def DuplicateHandle(self,source_proc,source,target_proc,dest,rights,inherit,options):
+        f=self.event("DuplicateHandle",source_proc,source,target_proc,rights,inherit,options)
+        if f is not PASS:return f
+        assert self.role==1 and inherit==options==0
+        if rights==4:
+            assert source_proc==target_proc==CURRENT
+            _,job,_=self.w.entry(1,source,"setup")
+            h=self.w.add(1,"query",job)
+        elif rights==1:
+            assert source_proc==CURRENT
+            self.w.entry(1,target_proc,"guardian")
+            _,job,_=self.w.entry(1,source,"setup")
+            # Same numeric slot in a DIFFERENT process table is intentional.
+            h=self.w.add(2,"assignment",job,value=source)
+        else:
+            assert rights==0x101000 and target_proc==CURRENT
+            self.w.entry(1,source_proc,"guardian")
+            _,child,_=self.w.entry(2,source,"child")
+            h=self.w.add(1,"observation",child)
+        out(dest,h);return 1
+
+    def IsProcessInJob(self,h,job,p):
+        f=self.event("IsProcessInJob",h,job)
+        if f is not PASS:return f
+        assert self.role==1
+        self.w.entry(1,h,"observation")
+        self.w.entry(1,job,"query")
+        out(p,1);return 1
+
+    def CreateFileW(self,path,access,share,attrs,disposition,flags,template):
+        f=self.event("CreateFileW",path,access,share,disposition,flags,template)
+        if f is not PASS:return f
+        assert self.role==2 and path=="NUL" and access==0x80000000 and share==3
+        assert attrs._obj.nLength==24 and attrs._obj.bInheritHandle==1
+        assert disposition==3 and flags==0x80 and template is None
+        return self.w.add(2,"null",{},1)
+
+    def CreatePipe(self,rd,wr,attrs,size):
+        f=self.event("CreatePipe",size,rd,wr)
+        if f is not PASS:return f
+        assert self.role==2 and size==4096 and attrs._obj.nLength==24 and attrs._obj.bInheritHandle==1
+        pipe={"data":bytearray(),"eof":False}
+        self.w.pipes.append(pipe)
+        out(rd,self.w.add(2,"read",pipe,1));out(wr,self.w.add(2,"write",pipe,1))
+        return 1
+
+    def InitializeProcThreadAttributeList(self,ptr,number,flags,size):
+        f=self.event("InitializeProcThreadAttributeList",ptr,number,flags,size)
+        if f is not PASS:return f
+        assert self.role==2 and number==2 and flags==0
+        if ptr is None:
+            out(size,256);self.error=122;return 0
+        assert ptr.value%8==0 and size._obj.value==256
+        self.w.attr[ptr.value]={};return 1
+
+    def UpdateProcThreadAttribute(self,ptr,flags,key,value,size,previous,returned):
+        f=self.event("UpdateProcThreadAttribute",key,size,flags,previous,returned)
+        if f is not PASS:return f
+        assert self.role==2 and flags==0 and previous is returned is None
+        n=1 if key==0x2000d else 3
+        assert key in (0x2000d,0x20002) and size==n*8
+        values=tuple(c.cast(value,c.POINTER(m.H*n)).contents)
+        self.w.attr[ptr.value][key]=values
+        return 1
+
+    def DeleteProcThreadAttributeList(self,ptr):
+        f=self.event("DeleteProcThreadAttributeList",ptr.value)
+        if f is not PASS:return f
+        del self.w.attr[ptr.value];return None
+
+    def GetSystemWindowsDirectoryW(self,buffer,cap):
+        f=self.event("GetSystemWindowsDirectoryW",cap)
+        if f is not PASS:return f
+        buffer.value=ROOT;return len(ROOT)
+
+    def CreateProcessW(self,app,cmd,pa,ta,inherit,flags,env,cwd,start,info):
+        f=self.event("CreateProcessW",app,cmd,pa,ta,inherit,flags,env,cwd,start,info)
+        if f is not PASS:return f
+        assert self.role==2 and app.value==EXE and pa is ta is None and inherit==1
+        assert flags==0x08080400 and cwd.value==r"C:\Pinned Python"
+        expected='SystemRoot='+ROOT+'\0WINDIR='+ROOT+'\0\0'
+        assert c.wstring_at(env,len(expected))==expected
+        assert cmd.value=='"'+EXE+'" -I -S -B -c "'+m._CHILD+'"'
+        v=c.cast(start,c.POINTER(m.STARTUPINFOEXW)).contents
+        assert v.StartupInfo.cb==112 and v.StartupInfo.dwFlags==256
+        std=(v.StartupInfo.hStdInput,v.StartupInfo.hStdOutput,v.StartupInfo.hStdError)
+        attrs=self.w.attr[v.lpAttributeList]
+        assert attrs[0x20002]==std and len(attrs[0x2000d])==1
+        self.w.entry(2,attrs[0x2000d][0],"assignment")
+        self.w.entry(2,std[0],"null")
+        self.w.entry(2,std[1],"write");self.w.entry(2,std[2],"write")
+        assert all(self.w.entry(2,h)[2]==1 for h in std)
+        assert self.w.job["total"]==0 and self.w.job["active"]==0
+        self.w.job.update(total=1,active=1)
+        pi=info._obj
+        pi.hProcess=self.w.add(2,"child",self.w.child)
+        pi.hThread=self.w.add(2,"thread",{})
+        pi.dwProcessId=123456;pi.dwThreadId=654321
+        self.w.launch=(app.value,cmd.value,flags,std,attrs.copy())
+        return 1
+
+    def PeekNamedPipe(self,h,buf,n,read,available,left):
+        f=self.event("PeekNamedPipe",h,buf,n,read,left)
+        if f is not PASS:return f
+        kind,obj,_=self.w.entry(self.role,h)
+        assert kind in ("read","control_read")
+        assert buf is read is left is None and n==0
+        if not obj["data"] and obj["eof"]:
+            self.error=109;return 0
+        out(available,len(obj["data"]));return 1
+
+    def ReadFile(self,h,buf,n,count,overlapped):
+        f=self.event("ReadFile",h,n)
+        if f is not PASS:return f
+        _,obj,_=self.w.entry(self.role,h)
+        take=min(n,len(obj["data"]),self.max_read or n)
+        data=bytes(obj["data"][:take]);del obj["data"][:take]
+        c.memmove(buf,data,take);out(count,take);return 1
+
+    def WriteFile(self,h,buf,n,count,overlapped):
+        f=self.event("WriteFile",h,n)
+        if f is not PASS:return f
+        _,obj,_=self.w.entry(self.role,h,"control_write")
+        obj["data"].extend(c.string_at(buf,n));out(count,n);return 1
+
+    def WaitForSingleObject(self,h,ms):
+        f=self.event("WaitForSingleObject",h,ms)
+        if f is not PASS:return f
+        kind,obj,_=self.w.entry(self.role,h)
+        assert kind in ("guardian","child","observation") and type(ms) is int and 0<=ms<=1000
+        return 0 if obj["done"] else 258
+
+    def GetExitCodeProcess(self,h,p):
+        f=self.event("GetExitCodeProcess",h)
+        if f is not PASS:return f
+        _,obj,_=self.w.entry(self.role,h)
+        assert obj["done"]
+        out(p,obj["code"]);return 1
+
+    def CloseHandle(self,h):
+        f=self.event("CloseHandle",h)
+        if f is not PASS:return f
+        assert h!=CURRENT
+        del self.w.tables[self.role][h];return 1
+
+    def last_error(self):
+        self.event("last_error")
+        return self.error
+
+
+def owner(ledger,kind,value):
+    ledger.begin(kind);return ledger.adopt(value)
+
+
+class Fixture:
+    def __init__(self):
+        self.w=World()
+        self.r_api,self.g_api=Fake(self.w,1),Fake(self.w,2)
+        self.rl,self.gl=m._Ledger(),m._Ledger()
+        self.guardian=owner(self.rl,"guardian_process",self.w.add(1,"guardian",self.w.guardian,value=101))
+        self.r_write=owner(self.rl,"control_write",self.w.add(1,"control_write",self.w.rg,value=102))
+        self.r_read=owner(self.rl,"control_read",self.w.add(1,"control_read",self.w.gr,value=103))
+        self.g_read=owner(self.gl,"control_read",self.w.add(2,"control_read",self.w.rg,value=201))
+        self.g_write=owner(self.gl,"control_write",self.w.add(2,"control_write",self.w.gr,value=202))
+        exe=owner(self.gl,"pinned_image",self.w.add(2,"pinned_image",{},value=203))
+        dll=owner(self.gl,"pinned_image",self.w.add(2,"pinned_image",{},value=204))
+        self.image=m._ImageLease(EXE,exe,dll)
+        self.rc=m._Clock(self.r_api,self.rl,BIND,m._R)
+        self.gc=m._Clock(self.g_api,self.gl,BIND,m._G)
+        self.rf,self.gf=m._Frames(BIND,m._R),m._Frames(BIND,m._G)
+        self.r=m._RecorderHandoff(self.rc,self.rf,self.guardian)
+        self.g=m._GuardianHandoff(self.gc,self.gf,self.image)
+
+    def deliver(self,sender,raw):
+        if sender==1: frames,clock,write,read_clock,read=self.rf,self.rc,self.r_write,self.gc,self.g_read
+        else: frames,clock,write,read_clock,read=self.gf,self.gc,self.g_write,self.rc,self.r_read
+        m._FrameWrite(frames,raw).write(clock,write)
+        receiver=m._Reader("frame")
+        receiver.poll(read_clock,read)
+        return receiver.frame()
+
+    def through_grant(self):
+        self.g.accept_grant(self.deliver(1,self.r.grant()))
+
+    def through_ack(self):
+        self.through_grant()
+        self.g.accept_ack(self.deliver(1,self.r.accept_offer(self.deliver(2,self.g.create_offer()))))
+
+    def through_capture(self,data=m.MARKER,stderr=b"",code=0):
+        self.through_ack()
+        assert not self.g.poll_capture()
+        self.w.complete_child(data,stderr,code)
+        assert not self.g.poll_capture() # data read, EOF not yet seen on stdout
+        assert self.g.poll_capture()
+
+    def finish(self,data=m.MARKER,stderr=b"",code=0):
+        self.through_capture(data,stderr,code)
+        self.g.accept_finish(self.deliver(1,self.r.settle(self.deliver(2,self.g.seal()))))
+        self.w.guardian["done"]=True
+        return self.r.finish_guardian()
+
+
+class NativeHandoffTests(unittest.TestCase):
+    def test_fixed_real_marshaling_fake_handoff(self):
+        with patch.object(c,"WinDLL",side_effect=AssertionError("native loader"),create=True), \
+             patch("subprocess.Popen",side_effect=AssertionError("process")),patch("os.kill",side_effect=AssertionError("kill")):
+            f=Fixture()
+            self.assertIsNone(f.finish())
+        self.assertEqual(f.r.phase,"handoff_complete")
+        self.assertEqual(f.g.phase,"finish_received")
+        self.assertEqual(f.w.job,{"flags":8,"limit":1,"total":1,"active":0})
+        self.assertIsNone(f.rl.pending);self.assertIsNone(f.gl.pending)
+        self.assertFalse(f.rl.unavailable or f.gl.unavailable)
+        self.assertFalse(f.gl.attributes.initialized)
+        self.assertTrue(f.gl.create_attempted)
+        self.assertIsNotNone(f.gl.launch_buffers)
+        self.assertEqual([o.kind for o in f.rl.owners if o.value is not None],["control_write","control_read"])
+        self.assertEqual([o.kind for o in f.gl.owners if o.value is not None],
+                         ["control_read","control_write","pinned_image","pinned_image"])
+        calls=[(r,n) for r,n,_ in f.w.calls]
+        self.assertEqual(calls.count((2,"CreateProcessW")),1)
+        self.assertEqual(calls.count((1,"CreateJobObjectW")),1)
+        self.assertEqual(calls.count((1,"IsProcessInJob")),1)
+        self.assertEqual(calls.count((1,"GetExitCodeProcess")),2) # child + guardian
+        self.assertEqual(calls.count((2,"GetExitCodeProcess")),1)
+        self.assertEqual(calls.count((1,"QueryInformationJobObject")),4) # limit+3 accounting
+        self.assertEqual(calls.count((2,"DeleteProcThreadAttributeList")),1)
+        self.assertLess(calls.index((1,"IsProcessInJob")),calls.index((2,"DeleteProcThreadAttributeList")))
+        self.assertFalse(any("Terminate" in n or "OpenProcess" in n for _,n in calls))
+        self.assertIsNone(m._ACTIVATION_PIN)
+        self.assertFalse(m._DRIVER_COMPLETE)
+
+    def test_negative_settled_not_promoted(self):
+        for data,err,code,wanted in ((b"wrong",b"",0,"output_mismatch"),(m.MARKER,b"oops",0,"output_mismatch"),
+                                     (m.MARKER,b"",9,"child_nonzero")):
+            f=Fixture();self.assertEqual(f.finish(data,err,code),wanted)
+            self.assertEqual(f.r.phase,"handoff_complete")
+            self.assertEqual(f.w.job["active"],0)
+
+    def test_pending_partial_create_and_late_retention(self):
+        f=Fixture();f.through_grant()
+        def partial(app,cmd,pa,ta,inh,flags,env,cwd,start,info):
+            info._obj.hProcess=3000
+            return 1
+        f.w.fault[(2,"CreateProcessW")]=partial
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(f.gl.pending,"client_create")
+        self.assertTrue(any(o.value==3000 and o.kind=="child_process" for o in f.gl.owners))
+        self.assertTrue(f.gl.attributes.initialized)
+        self.assertIsNotNone(f.gl.launch_buffers)
+        self.assertTrue(f.g.failed)
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(len(f.w.calls),before)
+        f=Fixture();f.through_grant()
+        old=f.g_api.CreateProcessW
+        def late(*args):
+            result=old(*args)
+            f.w.tick=f.gc.grant+2*FREQ
+            return result
+        f.g_api.CreateProcessW=late
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertIsNone(f.gl.pending)
+        self.assertTrue(f.gc.failed)
+        self.assertEqual(sum(o.kind in ("child_process","child_thread") for o in f.gl.owners),2)
+        self.assertTrue(f.gl.attributes.initialized)
+        self.assertIsNotNone(f.gl.launch_buffers)
+
+    def test_partial_pipe_and_unproven_foreign_assignment_sticky(self):
+        f=Fixture();f.through_grant()
+        def partial(size,rd,wr):
+            out(rd,3001);return 1
+        f.w.fault[(2,"CreatePipe")]=partial
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(f.gl.pending,"stdout_pipe")
+        self.assertTrue(any(o.kind=="stdout_read" and o.value==3001 for o in f.gl.owners))
+        self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
+        f=Fixture()
+        old=f.r_api.DuplicateHandle
+        def lose(sp,s,tp,d,rights,inherit,options):
+            if rights==1:raise OSError("private error")
+            return old(sp,s,tp,d,rights,inherit,options)
+        f.r_api.DuplicateHandle=lose
+        with self.assertRaises(m._Failure):f.r.grant()
+        self.assertEqual(f.rl.pending,"foreign_assignment")
+        self.assertTrue(f.rl.unavailable)
+        self.assertIsNone(f.rl.foreign_assignment)
+        self.assertEqual(f.rf.next,1)
+
+    def test_false_membership_early_exit_or_wrong_ack_never_seals(self):
+        for mode in ("member","early"):
+            f=Fixture();f.through_grant();offer=f.deliver(2,f.g.create_offer())
+            if mode=="member":
+                def no_member(h,job,p):out(p,0);return 1
+                f.r_api.IsProcessInJob=no_member
+            else:
+                f.w.complete_child()
+            with self.assertRaises(m._Failure):f.r.accept_offer(offer)
+            self.assertTrue(f.r.failed)
+            self.assertEqual(f.rf.next,3) # grant+offer only
+            self.assertTrue(any(o.kind=="child_observation" and o.value is not None for o in f.rl.owners))
+        f=Fixture();f.through_grant();offer=f.deliver(2,f.g.create_offer())
+        ack=f.deliver(1,f.r.accept_offer(offer))
+        data=list(m._FRAME.unpack(ack));data[-3]+=1
+        with self.assertRaises(m._Failure):f.g.accept_ack(m._FRAME.pack(*data))
+        self.assertTrue(f.g.failed)
+        self.assertIsNotNone(f.g.client.process.value)
+        self.assertTrue(f.gl.attributes.initialized)
+
+    def test_close_return_false_vs_actor_loss_no_later_closures(self):
+        for value,unavailable in ((0,False),(RuntimeError("private"),True)):
+            f=Fixture();f.through_grant();offer=f.deliver(2,f.g.create_offer())
+            ack=f.deliver(1,f.r.accept_offer(offer))
+            before=len(f.w.calls)
+            f.w.fault[(2,"CloseHandle")]=value
+            with self.assertRaises(m._Failure):f.g.accept_ack(ack)
+            closes=[n for r,n,_ in f.w.calls[before:] if r==2 and n=="CloseHandle"]
+            self.assertEqual(len(closes),1 if unavailable else 3)
+            self.assertEqual(f.gl.unavailable,unavailable)
+            self.assertTrue(f.g.failed)
+            self.assertIsNotNone(f.g.assignment.value)
+
+    def test_codec_exact_binding_order_role_echo_and_deadline(self):
+        for idx,bad in ((0,b"BAD!"),(1,2),(2,2),(3,2),(4,2),(5,b"Z"*16),
+                        (6,b"Z"*16),(7,b"Z"*16),(8,FREQ+1),(9,ARM+1),
+                        (10,ARM+6*FREQ),(11,0),(12,1),(13,1)):
+            r,g=m._Frames(BIND,m._R),m._Frames(BIND,m._G)
+            good=r.send(ARM+10,handle=5)
+            data=list(m._FRAME.unpack(good)); data[idx]=bad
+            with self.assertRaises(m._Failure):g.receive(m._FRAME.pack(*data),ARM+20)
+            self.assertTrue(g.failed)
+            with self.assertRaises(m._Failure):g.receive(good,ARM+20)
+        for observed in (None,ARM+10,ARM+11,ARM+10*FREQ):
+            r,g=m._Frames(BIND,m._R),m._Frames(BIND,m._G)
+            raw=r.send(ARM+10,handle=5)
+            with self.assertRaises(m._Failure):g.receive(raw,observed)
+        r,g=m._Frames(BIND,m._R),m._Frames(BIND,m._G)
+        raw=r.send(ARM+10,handle=5);g.receive(raw,ARM+20)
+        with self.assertRaises(m._Failure):g.receive(raw,ARM+30)
+        self.assertTrue(g.failed)
+
+    def test_frame_partial_peek_eof_and_one_shot_write(self):
+        f=Fixture()
+        # Pure one-frame transfer of generated grant; no job creation for this codec test.
+        frame=f.rf.send(f.rc.last,handle=77)
+        writer=m._FrameWrite(f.rf,frame)
+        writer.write(f.rc,f.r_write)
+        with self.assertRaises(m._Failure):writer.write(f.rc,f.r_write)
+        with self.assertRaises(m._Failure):m._FrameWrite(f.rf,frame)
+        f.g_api.max_read=5
+        rd=m._Reader("frame")
+        rd.poll(f.gc,f.g_read)
+        with self.assertRaises(m._Failure):rd.frame()
+        for _ in range(30):
+            if len(rd.data)==m._FRAME.size:break
+            rd.poll(f.gc,f.g_read)
+        self.assertEqual(rd.frame(),frame)
+        with self.assertRaises(m._Failure):rd.frame()
+        f=Fixture();rd=m._Reader("frame");rd.poll(f.gc,f.g_read)
+        self.assertFalse(rd.eof);self.assertEqual(len(rd.data),0)
+        f.w.rg["eof"]=True
+        with self.assertRaises(m._Failure):rd.poll(f.gc,f.g_read)
+        f=Fixture();f.w.rg["data"].extend(b"x"*(m._FRAME.size+1));rd=m._Reader("frame")
+        with self.assertRaises(m._Failure):rd.poll(f.gc,f.g_read)
+        self.assertNotIn((2,"ReadFile"),[(r,n) for r,n,_ in f.w.calls])
+        f=Fixture();raw=f.rf.send(f.rc.last,handle=77);w=m._FrameWrite(f.rf,raw)
+        f.w.fault[(1,"WriteFile")]=1 # no written count
+        with self.assertRaises(m._Failure):w.write(f.rc,f.r_write)
+        self.assertTrue(f.rf.failed)
+
+    def test_qpc_cutoffs_and_preseal_accounting_unverified(self):
+        f=Fixture();f.w.tick=ARM+6*FREQ
+        with self.assertRaises(m._Failure):f.r.grant()
+        self.assertNotIn((1,"CreateJobObjectW"),[(r,n) for r,n,_ in f.w.calls])
+        f=Fixture();f.through_capture()
+        before=sum(n=="QueryInformationJobObject" for _,n,_ in f.w.calls)
+        # Premature/seal-free bytes cannot reach post-seal accounting.
+        with self.assertRaises(m._Failure):f.r.settle(b"")
+        self.assertEqual(sum(n=="QueryInformationJobObject" for _,n,_ in f.w.calls),before)
+        f=Fixture();f.through_capture()
+        raw=f.deliver(2,f.g.seal())
+        f.w.fault[(1,"QueryInformationJobObject")]=1 # untouched length/count canaries
+        with self.assertRaises(m._Failure):f.r.settle(raw)
+        self.assertTrue(f.r.failed)
+        self.assertFalse(f.rc.ticket_closed)
+
+    def test_all_setup_failures_and_one_use_ledger_claims(self):
+        for name,value in (("CreateJobObjectW",0),("SetInformationJobObject",0),
+                           ("DuplicateHandle",0),("QueryInformationJobObject",1),
+                           ("GetHandleInformation",1),("WaitForSingleObject",0),
+                           ("GetCurrentProcess",123),("CloseHandle",0)):
+            f=Fixture();f.w.fault[(1,name)]=value
+            with self.assertRaises(m._Failure):
+                f.r.grant()
+            self.assertTrue(f.r.failed)
+            self.assertEqual(f.rf.next,1)
+            self.assertEqual(f.w.job["total"],0)
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.r.grant()
+            with self.assertRaises(m._Failure):m._RecorderHandoff(f.rc,m._Frames(BIND,m._R),f.guardian)
+            with self.assertRaises(m._Failure):m._Clock(f.r_api,f.rl,BIND,m._R)
+            self.assertEqual(len(f.w.calls),before)
+        f=Fixture();f.through_grant()
+        self.assertNotIn(f.rl.foreign_assignment,f.w.tables[1])
+        self.assertEqual(f.w.tables[2][f.rl.foreign_assignment][0],"assignment")
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):m._job_setup(f.rc,f.guardian)
+        self.assertEqual(len(f.w.calls),before)
+
+    def test_client_preparation_failures_and_pending_attribute_init(self):
+        for name,value in (("CreateFileW",0),("CreatePipe",0),("SetHandleInformation",0),
+                           ("GetHandleInformation",1),("InitializeProcThreadAttributeList",0),
+                           ("UpdateProcThreadAttribute",0),("GetSystemWindowsDirectoryW",32768)):
+            f=Fixture();f.through_grant();f.w.fault[(2,name)]=value
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertTrue(f.g.failed)
+            self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertEqual(len(f.w.calls),before)
+        f=Fixture();f.through_grant();old=f.g_api.InitializeProcThreadAttributeList
+        def interrupted(ptr,*args):
+            if ptr is not None:raise OSError("private")
+            return old(ptr,*args)
+        f.g_api.InitializeProcThreadAttributeList=interrupted
+        with self.assertRaisesRegex(m._Failure,"native_return_unverified"):f.g.create_offer()
+        self.assertTrue(f.gl.unavailable)
+        self.assertEqual(f.gl.pending,"attribute_init")
+        self.assertIsNotNone(f.gl.attributes)
+        self.assertTrue(f.gl.pending_buffers)
+        self.assertNotIn((2,"DeleteProcThreadAttributeList"),[(r,n) for r,n,_ in f.w.calls])
+
+    def test_failed_or_unreturned_create_does_not_invent_positive_handles(self):
+        for status in (0,RuntimeError("private")):
+            f=Fixture();f.through_grant()
+            def uncertain(app,cmd,pa,ta,inh,flags,env,cwd,start,info):
+                info._obj.hProcess=3333;info._obj.hThread=3334
+                if isinstance(status,Exception):raise status
+                return status
+            f.w.fault[(2,"CreateProcessW")]=uncertain
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            self.assertEqual(f.gl.pending,"client_create")
+            self.assertIsNotNone(f.gl.launch_buffers)
+            self.assertTrue(f.gl.attributes.initialized)
+            self.assertEqual(f.gl.process_info.hProcess,3333)
+            self.assertEqual(f.gl.process_info.hThread,3334)
+            self.assertFalse(any(o.value in (3333,3334) for o in f.gl.owners))
+            self.assertEqual(f.gl.unavailable,isinstance(status,Exception))
+        f=Fixture();f.through_grant();old=f.g_api.CreatePipe
+        def late(rd,wr,attrs,size):
+            result=old(rd,wr,attrs,size);f.w.tick=f.gc.grant+2*FREQ
+            return result
+        f.g_api.CreatePipe=late
+        with self.assertRaises(m._Failure):f.g.create_offer()
+        self.assertEqual(sum(o.kind in ("stdout_read","stdout_write") for o in f.gl.owners),2)
+        self.assertIsNone(f.gl.pending)
+        self.assertTrue(f.gc.failed)
+
+    def test_late_grant_publication_never_entitles_new_admission(self):
+        f=Fixture();f.w.tick=ARM+5_700_000;raw=f.r.grant()
+        f.w.tick=ARM+6*FREQ-1000
+        writer=m._FrameWrite(f.rf,raw)
+        with self.assertRaisesRegex(m._Failure,"grant_deadline"):writer.write(f.rc,f.r_write)
+        self.assertFalse(f.rf.written)
+        self.assertTrue(f.rf.failed)
+        self.assertNotIn((1,"WriteFile"),[(r,n) for r,n,_ in f.w.calls])
+        f=Fixture();f.w.tick=ARM+5_700_000;raw=f.r.grant();old=f.r_api.WriteFile
+        def late(*args):
+            value=old(*args);f.w.tick=ARM+6*FREQ
+            return value
+        f.r_api.WriteFile=late
+        writer=m._FrameWrite(f.rf,raw)
+        with self.assertRaises(m._Failure):writer.write(f.rc,f.r_write)
+        self.assertFalse(f.rf.written);self.assertTrue(f.rf.failed)
+        # The bytes might have been written, but receipt past the original
+        # grant cutoff must fail too; no child creation can follow.
+        with self.assertRaises(m._Failure):f.g.accept_grant(raw)
+        self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
+
+    def test_qpc_and_exit_outputs_are_not_default_evidence(self):
+        for api_name,value in (("QueryPerformanceFrequency",1),("QueryPerformanceFrequency",0),
+                               ("QueryPerformanceCounter",1),("QueryPerformanceCounter",0)):
+            w=World();fake=Fake(w,1);ledger=m._Ledger();w.fault[(1,api_name)]=value
+            with self.assertRaises(m._Failure):m._Clock(fake,ledger,BIND,m._R)
+            calls=len(w.calls)
+            with self.assertRaises(m._Failure):m._Clock(fake,ledger,BIND,m._R)
+            self.assertEqual(len(w.calls),calls)
+        f=Fixture();f.through_ack()
+        c0=f.gc;child=f.g.client.process
+        before=len(f.w.calls)
+        with self.assertRaisesRegex(m._Failure,"exit_unverified"):
+            c0.exit_code(child,"child_process")
+        with self.assertRaises(m._Failure):c0.close_many((child,))
+        self.assertNotIn((2,"GetExitCodeProcess"),[(r,n) for r,n,_ in f.w.calls[before:]])
+        self.assertNotIn((2,"CloseHandle"),[(r,n) for r,n,_ in f.w.calls[before:]])
+        f=Fixture();f.through_capture()
+        f.w.fault[(2,"GetExitCodeProcess")]=1 # untouched code canary
+        with self.assertRaises(m._Failure):f.g.seal()
+        self.assertIsNotNone(f.g.client.process.value)
+        self.assertIsNotNone(f.g.assignment.value)
+        self.assertFalse(f.g.clock.exit_codes)
+
+    def test_strict_pipe_canaries_caps_and_timestamp_no_return(self):
+        for name,value in (("PeekNamedPipe",1),("PeekNamedPipe",0),
+                           ("ReadFile",1),("ReadFile",0)):
+            f=Fixture();f.w.rg["data"].extend(b"x"*10);reader=m._Reader("frame")
+            f.w.fault[(2,name)]=value
+            with self.assertRaises(m._Failure):reader.poll(f.gc,f.g_read)
+            self.assertTrue(reader.failed)
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):reader.poll(f.gc,f.g_read)
+            self.assertEqual(len(f.w.calls),before)
+        f=Fixture();f.through_ack();f.w.complete_child(b"x"*65)
+        with self.assertRaises(m._Failure):f.g.poll_capture()
+        self.assertTrue(f.g.failed)
+        self.assertFalse(f.g.stdout.eof)
+        self.assertIsNotNone(f.g.assignment.value)
+
+    def test_accounting_cannot_be_credited_before_seal_or_retried(self):
+        f=Fixture();f.through_ack()
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):
+            m._query_job(f.rc,f.r.query)
+        self.assertEqual(len(f.w.calls),before)
+        f=Fixture();f.through_capture()
+        raw=f.deliver(2,f.g.seal())
+        f.w.fault[(1,"QueryInformationJobObject")]=1
+        with self.assertRaises(m._Failure):f.r.settle(raw)
+        self.assertEqual(f.rc.account_stage,2) # one first-settlement attempt
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):m._query_job(f.rc,f.r.query)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertFalse(f.rc.ticket_closed)
