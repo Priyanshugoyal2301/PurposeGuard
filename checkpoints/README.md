@@ -90,3 +90,5 @@ operation shapes. This is a freeze, not a held-out detection result.
 [Measured local file identity](PG-ID-0002.md): actual selected bytes, explicit declared dependency names, one-byte substitution demonstration. 486 Linux tests, 20/20 gates, 224 hard cases; no authentication or runtime binding.
 
 [Integrated offline assessment record](PG-ASSESS-0001.md): measured file check plus same-contract replay receipt; 494 Linux units, 20/20 gates and 283 independent hard cases. Windows and runtime binding remain open.
+
+[Original Windows restoration and regression](PG-VERIFY-0005.md): 30 restored commits, 20/20 Windows release checks, 494 discovered with two known platform skips, 34 independent public invocations, 313-file Windows kit check and four actual Edge viewport checks. No live VM qualification.
