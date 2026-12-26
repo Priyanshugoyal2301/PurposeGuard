@@ -77,6 +77,8 @@ Add `--format html --out report.html` to the replay command for a standalone bro
 
 Run the pinned public-data projection experiment with `python -B -m purposeguard.geojson_benchmark`. See the [experiment checkpoint](checkpoints/PG-REAL-0004.md) for actual workload commands, source provenance and limitations. The contextual reference and PurposeGuard tie on this demonstration; it is not independent real-system validation.
 
+For a real, fixed dependency demonstration, run `python -B -m purposeguard schema-demo invalid export` (or `valid preview`). It uses the existing pinned JSON Schema validator on original local fixtures. A deliberately invalid record yields the expected validation errors, not a failed security check; preview/export describe reviewed wrapper operations only. See [the schema-validation checkpoint](checkpoints/PG-REAL-0008.md).
+
 Run the frozen staged SQLite comparison with `python -B -m purposeguard.sqlite_staged_benchmark`. It compares a real temporary two-worker relay and one-worker direct export, plus preview and policy/coverage projections. The [checkpoint](checkpoints/PG-REAL-0006.md) explains why a verified functional handoff still does not prove exact byte flow.
 
 Run `python -B -m purposeguard.journal_benchmark` for a [fixed-output journal control](checkpoints/PG-REAL-0007.md): two different checklists produce identical journal bytes, even though their reads precede an append. The report marks that link as possible, not proven.

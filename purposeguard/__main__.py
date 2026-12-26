@@ -16,6 +16,7 @@ COMMANDS = {
     "observer": ("attempt_trial", False, "Run the fixed attempt/outcome fixture demonstration."),
     "replay": ("replay", True, "Evaluate local recorded observations under a v1 contract."),
     "receipt": ("evidence_receipt", True, "Create or check an offline replay evidence receipt."),
+    "schema-demo": ("schema_validation_trial", True, "Run a fixed benign local JSON Schema validation workflow."),
 }
 
 
