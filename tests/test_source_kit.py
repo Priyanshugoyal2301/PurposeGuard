@@ -86,6 +86,67 @@ class SourceKitTests(unittest.TestCase):
         self.assertEqual(self.run_cli("--out", self.out), 2)
         self.assertEqual(self.out.read_bytes(), b"existing")
 
+    def test_failed_input_fdopen_or_fstat_closes_descriptor_and_retains_source(self):
+        for point in ("fdopen", "fstat"):
+            with self.subTest(point=point):
+                seen = []
+
+                def fail(fd, *args, **kwargs):
+                    if point == "fdopen":
+                        self.assertFalse(kwargs["closefd"])
+                    seen.append(fd)
+                    raise OSError("injected input failure")
+
+                source = self.root / "README.md"
+                with patch.object(kit.os, point, side_effect=fail):
+                    with self.assertRaises(OSError):
+                        kit._read(source, 4096)
+                self.assertEqual(len(seen), 1)
+                with self.assertRaises(OSError):
+                    os.fstat(seen[0])
+                self.assertEqual(source.read_bytes(), self.content)
+
+    def test_failed_output_fstat_closes_descriptor_and_retains_unverified_file(self):
+        seen = []
+
+        def fail(fd):
+            seen.append(fd)
+            raise OSError("injected fstat failure")
+
+        with patch.object(kit.os, "fstat", side_effect=fail):
+            with self.assertRaises(OSError):
+                kit._write_new(self.out, b"toy")
+        self.assertEqual(len(seen), 1)
+        with self.assertRaises(OSError):
+            os.fstat(seen[0])
+        self.assertEqual(self.out.read_bytes(), b"")
+
+    def test_failed_fdopen_closes_descriptor_and_cleans_verified_file(self):
+        seen = []
+
+        def fail(fd, *args, **kwargs):
+            self.assertFalse(kwargs["closefd"])
+            seen.append(fd)
+            raise OSError("injected fdopen failure")
+
+        with patch.object(kit.os, "fdopen", side_effect=fail):
+            with self.assertRaises(OSError):
+                kit._write_new(self.out, b"toy")
+        self.assertEqual(len(seen), 1)
+        with self.assertRaises(OSError):
+            os.fstat(seen[0])
+        self.assertFalse(self.out.exists())
+
+    def test_failed_fdopen_does_not_unlink_unverified_path(self):
+        # Simulate the destination identity changing before failure cleanup.
+        mock_identity = SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1,
+                                        st_file_attributes=0, st_ino=0, st_dev=0)
+        with patch.object(kit.os, "fdopen", side_effect=OSError("failure")), \
+                patch.object(Path, "lstat", return_value=mock_identity):
+            with self.assertRaises(OSError):
+                kit._write_new(self.out, b"toy")
+        self.assertEqual(self.out.read_bytes(), b"")
+
     def test_missing_source_and_size_limits_leave_no_output(self):
         source = self.root / "README.md"
         for attr, value in (("_MAX_MEMBER", 1), ("_MAX_PAYLOAD", 6), ("_MAX_ARCHIVE", 1)):

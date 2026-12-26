@@ -63,13 +63,17 @@ def _read(path, limit):
     _require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
              and not _indirect(before) and before.st_size <= limit)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0)), "rb") as stream:
-        info = os.fstat(stream.fileno())
-        _require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
-                 and os.path.samestat(before, info) and info.st_size == before.st_size)
-        data = stream.read(limit + 1)
-        _require(len(data) == info.st_size)
-        return data
+    fd = os.open(path, flags | getattr(os, "O_BINARY", 0))
+    try:
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            info = os.fstat(fd)
+            _require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                     and os.path.samestat(before, info) and info.st_size == before.st_size)
+            data = stream.read(limit + 1)
+            _require(len(data) == info.st_size)
+            return data
+    finally:
+        os.close(fd)
 
 
 def _sha(data):
@@ -159,15 +163,25 @@ def _write_new(path, data):
     # default to owner-only mode where POSIX permissions are supported.
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     fd = os.open(path, flags, 0o600)
-    identity = os.fstat(fd)
+    identity = None
     try:
-        with os.fdopen(fd, "wb") as stream:
-            _require(stream.write(data) == len(data))
-    except (OSError, ValueError):
         try:
-            if os.path.samestat(identity, path.lstat()):
-                path.unlink()
-        except FileNotFoundError:
+            identity = os.fstat(fd)
+            # Keep descriptor ownership here, even if fdopen itself fails.
+            with os.fdopen(fd, "wb", closefd=False) as stream:
+                _require(stream.write(data) == len(data))
+        finally:
+            os.close(fd)
+    except (OSError, ValueError):
+        # If identity could not be established, changed, or cannot be verified,
+        # retain the failed output rather than risk deleting an unrelated file.
+        try:
+            if identity is not None and identity.st_ino:
+                current = path.lstat()
+                if (stat.S_ISREG(current.st_mode) and current.st_nlink == 1
+                        and not _indirect(current) and os.path.samestat(identity, current)):
+                    path.unlink()
+        except OSError:
             pass
         raise
 
