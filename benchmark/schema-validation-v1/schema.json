@@ -1,0 +1,1 @@
+{"type":"object","properties":{"room":{"enum":["lab","office"]},"samples":{"type":"integer","minimum":1}},"required":["room","samples"],"additionalProperties":false}

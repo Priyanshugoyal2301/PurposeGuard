@@ -1,0 +1,2 @@
+*.json -text
+PROTOCOL.md text eol=lf

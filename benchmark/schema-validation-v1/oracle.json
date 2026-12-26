@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "checkpoint": "PG-REAL-0008",
+  "files": {
+    "schema.json": {
+      "bytes": 166,
+      "sha256": "2b3dc8ad6cd4e449ddc6e0a4f6516e89e323912fe58236ef7c1b7ff094421ff7"
+    },
+    "valid.json": {
+      "bytes": 27,
+      "sha256": "716ad28c8485a7fcfde400a7fabb8334e69bfdb8251d05f358f756c0404b0e51"
+    },
+    "invalid.json": {
+      "bytes": 29,
+      "sha256": "2a465d1561647089b5f652236dede9674a011f1b79f1027167025faf0df56d4c"
+    }
+  },
+  "cases": {
+    "valid": {
+      "instance": "valid.json",
+      "summary": {
+        "error_count": 0,
+        "keywords": [],
+        "valid": true
+      },
+      "preview_files_created": 0,
+      "export_files_created": 1,
+      "export_ascii": "{\"error_count\":0,\"keywords\":[],\"valid\":true}\n",
+      "export_bytes": 45,
+      "export_sha256": "ef3e60ddec129f9cf07a8021b07e0adc99cbfc76f0b8cdf9d516427e1eb8de26"
+    },
+    "invalid": {
+      "instance": "invalid.json",
+      "summary": {
+        "error_count": 2,
+        "keywords": [
+          "enum",
+          "minimum"
+        ],
+        "valid": false
+      },
+      "preview_files_created": 0,
+      "export_files_created": 1,
+      "export_ascii": "{\"error_count\":2,\"keywords\":[\"enum\",\"minimum\"],\"valid\":false}\n",
+      "export_bytes": 62,
+      "export_sha256": "87e1b0d2771aa1b161c278bfdd848312776219d0fe6af822262d5894e1668dae"
+    }
+  }
+}
