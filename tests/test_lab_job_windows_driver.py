@@ -282,7 +282,7 @@ def owner(ledger,kind,value):
 
 
 class Fixture:
-    def __init__(self):
+    def __init__(self,image_path=EXE):
         self.w=World()
         self.r_api,self.g_api=Fake(self.w,1),Fake(self.w,2)
         self.rl,self.gl=m._Ledger(),m._Ledger()
@@ -293,18 +293,18 @@ class Fixture:
         self.g_write=owner(self.gl,"control_write",self.w.add(2,"control_write",self.w.gr,value=202))
         exe=owner(self.gl,"pinned_image",self.w.add(2,"pinned_image",{},value=203))
         dll=owner(self.gl,"pinned_image",self.w.add(2,"pinned_image",{},value=204))
-        self.image=m._ImageLease(EXE,exe,dll)
+        self.image=m._ImageLease(image_path,exe,dll)
         self.rc=m._Clock(self.r_api,self.rl,BIND,m._R)
         self.gc=m._Clock(self.g_api,self.gl,BIND,m._G)
         self.rf,self.gf=m._Frames(BIND,m._R),m._Frames(BIND,m._G)
-        self.r=m._RecorderHandoff(self.rc,self.rf,self.guardian)
-        self.g=m._GuardianHandoff(self.gc,self.gf,self.image)
+        self.r=m._RecorderHandoff(self.rc,self.rf,self.guardian,self.r_read,self.r_write)
+        self.g=m._GuardianHandoff(self.gc,self.gf,self.image,self.g_read,self.g_write)
 
     def deliver(self,sender,raw):
         if sender==1: frames,clock,write,read_clock,read=self.rf,self.rc,self.r_write,self.gc,self.g_read
         else: frames,clock,write,read_clock,read=self.gf,self.gc,self.g_write,self.rc,self.r_read
         m._FrameWrite(frames,raw).write(clock,write)
-        receiver=m._Reader("frame")
+        receiver=m._Reader("frame",read_clock,read)
         receiver.poll(read_clock,read)
         return receiver.frame()
 
@@ -470,14 +470,13 @@ class NativeHandoffTests(unittest.TestCase):
 
     def test_frame_partial_peek_eof_and_one_shot_write(self):
         f=Fixture()
-        # Pure one-frame transfer of generated grant; no job creation for this codec test.
-        frame=f.rf.send(f.rc.last,handle=77)
+        frame=f.r.grant()
         writer=m._FrameWrite(f.rf,frame)
         writer.write(f.rc,f.r_write)
         with self.assertRaises(m._Failure):writer.write(f.rc,f.r_write)
         with self.assertRaises(m._Failure):m._FrameWrite(f.rf,frame)
         f.g_api.max_read=5
-        rd=m._Reader("frame")
+        rd=m._Reader("frame",f.gc,f.g_read)
         rd.poll(f.gc,f.g_read)
         with self.assertRaises(m._Failure):rd.frame()
         for _ in range(30):
@@ -485,14 +484,14 @@ class NativeHandoffTests(unittest.TestCase):
             rd.poll(f.gc,f.g_read)
         self.assertEqual(rd.frame(),frame)
         with self.assertRaises(m._Failure):rd.frame()
-        f=Fixture();rd=m._Reader("frame");rd.poll(f.gc,f.g_read)
+        f=Fixture();rd=m._Reader("frame",f.gc,f.g_read);rd.poll(f.gc,f.g_read)
         self.assertFalse(rd.eof);self.assertEqual(len(rd.data),0)
         f.w.rg["eof"]=True
         with self.assertRaises(m._Failure):rd.poll(f.gc,f.g_read)
-        f=Fixture();f.w.rg["data"].extend(b"x"*(m._FRAME.size+1));rd=m._Reader("frame")
+        f=Fixture();f.w.rg["data"].extend(b"x"*(m._FRAME.size+1));rd=m._Reader("frame",f.gc,f.g_read)
         with self.assertRaises(m._Failure):rd.poll(f.gc,f.g_read)
         self.assertNotIn((2,"ReadFile"),[(r,n) for r,n,_ in f.w.calls])
-        f=Fixture();raw=f.rf.send(f.rc.last,handle=77);w=m._FrameWrite(f.rf,raw)
+        f=Fixture();raw=f.r.grant();w=m._FrameWrite(f.rf,raw)
         f.w.fault[(1,"WriteFile")]=1 # no written count
         with self.assertRaises(m._Failure):w.write(f.rc,f.r_write)
         self.assertTrue(f.rf.failed)
@@ -526,7 +525,7 @@ class NativeHandoffTests(unittest.TestCase):
             self.assertEqual(f.w.job["total"],0)
             before=len(f.w.calls)
             with self.assertRaises(m._Failure):f.r.grant()
-            with self.assertRaises(m._Failure):m._RecorderHandoff(f.rc,m._Frames(BIND,m._R),f.guardian)
+            with self.assertRaises(m._Failure):m._RecorderHandoff(f.rc,m._Frames(BIND,m._R),f.guardian,f.r_read,f.r_write)
             with self.assertRaises(m._Failure):m._Clock(f.r_api,f.rl,BIND,m._R)
             self.assertEqual(len(f.w.calls),before)
         f=Fixture();f.through_grant()
@@ -592,6 +591,8 @@ class NativeHandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(m._Failure,"grant_deadline"):writer.write(f.rc,f.r_write)
         self.assertFalse(f.rf.written)
         self.assertTrue(f.rf.failed)
+        self.assertFalse(f.r.remote_admission_possible)
+        self.assertFalse(f.r.grant_delivery_uncertain)
         self.assertNotIn((1,"WriteFile"),[(r,n) for r,n,_ in f.w.calls])
         f=Fixture();f.w.tick=ARM+5_700_000;raw=f.r.grant();old=f.r_api.WriteFile
         def late(*args):
@@ -603,7 +604,8 @@ class NativeHandoffTests(unittest.TestCase):
         self.assertFalse(f.rf.written);self.assertTrue(f.rf.failed)
         # The bytes might have been written, but receipt past the original
         # grant cutoff must fail too; no child creation can follow.
-        with self.assertRaises(m._Failure):f.g.accept_grant(raw)
+        reader=m._Reader("frame",f.gc,f.g_read);reader.poll(f.gc,f.g_read)
+        with self.assertRaises(m._Failure):f.g.accept_grant(reader.frame())
         self.assertNotIn((2,"CreateProcessW"),[(r,n) for r,n,_ in f.w.calls])
 
     def test_qpc_and_exit_outputs_are_not_default_evidence(self):
@@ -632,7 +634,7 @@ class NativeHandoffTests(unittest.TestCase):
     def test_strict_pipe_canaries_caps_and_timestamp_no_return(self):
         for name,value in (("PeekNamedPipe",1),("PeekNamedPipe",0),
                            ("ReadFile",1),("ReadFile",0)):
-            f=Fixture();f.w.rg["data"].extend(b"x"*10);reader=m._Reader("frame")
+            f=Fixture();f.w.rg["data"].extend(b"x"*10);reader=m._Reader("frame",f.gc,f.g_read)
             f.w.fault[(2,name)]=value
             with self.assertRaises(m._Failure):reader.poll(f.gc,f.g_read)
             self.assertTrue(reader.failed)
@@ -660,3 +662,248 @@ class NativeHandoffTests(unittest.TestCase):
         with self.assertRaises(m._Failure):m._query_job(f.rc,f.r.query)
         self.assertEqual(len(f.w.calls),before)
         self.assertFalse(f.rc.ticket_closed)
+
+    def test_exact_role_phase_inventories_and_historical_closed_owners(self):
+        # Initial recorder must not grant with any extra live capability.
+        for kind in ("child_observation","job_query","guardian_process"):
+            f=Fixture()
+            extra=owner(f.rl,kind,f.w.add(1,"extra",{},value=777))
+            before=len(f.w.calls)
+            with self.assertRaisesRegex(m._Failure,"owner_inventory_unverified"):f.r.grant()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(extra.value,777)
+        # Extra guardian assignment/client/thread/pipe/setup objects can
+        # never survive a positive seal or even enter a first client create.
+        for kind in ("job_assign","child_process","child_thread","stdout_read","job_setup"):
+            f=Fixture();f.through_grant()
+            extra=owner(f.gl,kind,f.w.add(2,"extra",{},value=777))
+            before=len(f.w.calls)
+            with self.assertRaisesRegex(m._Failure,"owner_inventory_unverified"):f.g.create_offer()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(extra.value,777)
+            f=Fixture();f.through_capture()
+            extra=owner(f.gl,kind,f.w.add(2,"extra",{},value=777))
+            before=len(f.w.calls)
+            with self.assertRaisesRegex(m._Failure,"owner_inventory_unverified"):f.g.seal()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(extra.value,777)
+        for kind in ("child_observation","job_query","guardian_process"):
+            f=Fixture();f.through_capture()
+            raw=f.deliver(2,f.g.seal())
+            extra=owner(f.rl,kind,f.w.add(1,"extra",{},value=777))
+            before=len(f.w.calls)
+            with self.assertRaisesRegex(m._Failure,"owner_inventory_unverified"):f.r.settle(raw)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(extra.value,777)
+            f=Fixture();f.through_capture()
+            f.g.accept_finish(f.deliver(1,f.r.settle(f.deliver(2,f.g.seal()))))
+            f.w.guardian["done"]=True
+            extra=owner(f.rl,kind,f.w.add(1,"extra",{},value=777))
+            before=len(f.w.calls)
+            with self.assertRaisesRegex(m._Failure,"owner_inventory_unverified"):f.r.finish_guardian()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertEqual(extra.value,777)
+        f=Fixture()
+        old=owner(f.rl,"closed_historical",f.w.add(1,"extra",{},value=777))
+        f.rl.close_known(f.r_api,(old,))
+        self.assertIsNone(old.value)
+        self.assertIsNone(f.finish()) # closed history differs from live custody
+
+    def test_frame_writer_cannot_bypass_handoff_or_clock_grant_binding(self):
+        for tick_offset in (0,5*FREQ):
+            f=Fixture()
+            raw=f.rf.send(f.rc.last+tick_offset,handle=888)
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):m._FrameWrite(f.rf,raw)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertTrue(f.rf.failed)
+        for delta in (None,-1):
+            f=Fixture();raw=f.r.grant()
+            f.rc.grant=None if delta is None else f.rc.grant+delta
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):m._FrameWrite(f.rf,raw)
+            self.assertEqual(len(f.w.calls),before)
+        # Even matching internal fabricated frame/grant fields do not bypass
+        # the actual fresh native writer QPC point check (inject bad state).
+        f=Fixture();raw=f.r.grant()
+        fields=list(m._FRAME.unpack(raw));fields[-4]=f.rc.last+FREQ
+        forged=m._FRAME.pack(*fields)
+        f.r.outbound=f.rf.last_sent=forged
+        f.rf.grant=f.rc.grant=fields[-4]
+        before=sum(n=="WriteFile" for _,n,_ in f.w.calls)
+        with self.assertRaises(m._Failure):m._FrameWrite(f.rf,forged).write(f.rc,f.r_write)
+        self.assertEqual(sum(n=="WriteFile" for _,n,_ in f.w.calls),before)
+        self.assertTrue(f.rf.failed)
+
+    def test_live_reader_construction_and_every_poll_bound_to_same_endpoint(self):
+        for mode in ("second_local","opposite_role","different_trial_ledger","changed_handle"):
+            f=Fixture();raw=f.r.grant();m._FrameWrite(f.rf,raw).write(f.rc,f.r_write)
+            f.g_api.max_read=5;reader=m._Reader("frame",f.gc,f.g_read)
+            reader.poll(f.gc,f.g_read)
+            accepted=bytes(reader.data)
+            if mode=="second_local":
+                target_clock=f.gc
+                target=owner(f.gl,"control_read",f.w.add(2,"control_read",f.w.rg,value=777))
+            elif mode=="opposite_role":
+                target_clock,target=f.rc,f.r_read
+            elif mode=="different_trial_ledger":
+                other=Fixture();target_clock,target=other.gc,other.g_read
+            else:
+                target_clock,target=f.gc,f.g_read
+                target.value=778
+            before=len(f.w.calls)
+            other_before=len(other.w.calls) if mode=="different_trial_ledger" else None
+            with self.assertRaises(m._Failure):reader.poll(target_clock,target)
+            self.assertEqual(bytes(reader.data),accepted)
+            self.assertEqual(len(f.w.calls),before)
+            if other_before is not None:self.assertEqual(len(other.w.calls),other_before)
+            self.assertTrue(reader.failed)
+            self.assertTrue(f.g.failed)
+        f=Fixture();f.through_ack()
+        f.w.pipes[0]["data"].extend(b"partial")
+        f.g.stdout.poll(f.gc,f.g.client.stdout_read)
+        accepted=bytes(f.g.stdout.data)
+        extra=owner(f.gl,"stdout_read",f.w.add(2,"read",f.w.pipes[1],value=777))
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.g.stdout.poll(f.gc,extra)
+        self.assertEqual(bytes(f.g.stdout.data),accepted)
+        self.assertEqual(len(f.w.calls),before)
+        self.assertTrue(f.g.stdout.failed)
+        self.assertEqual(extra.value,777)
+
+    def test_writer_clock_ledger_control_owner_and_reader_receipt_provenance(self):
+        f=Fixture();raw=f.r.grant()
+        writer=m._FrameWrite(f.rf,raw)
+        other=Fixture();before=len(other.w.calls)
+        with self.assertRaises(m._Failure):writer.write(other.rc,other.r_write)
+        self.assertEqual(len(other.w.calls),before)
+        self.assertFalse(f.rf.written)
+        self.assertTrue(f.r.failed)
+        f=Fixture();raw=f.r.grant();writer=m._FrameWrite(f.rf,raw)
+        extra=owner(f.rl,"control_write",f.w.add(1,"control_write",f.w.rg,value=777))
+        with self.assertRaises(m._Failure):writer.write(f.rc,extra)
+        self.assertFalse(f.rf.written)
+        f=Fixture();raw=f.r.grant();m._FrameWrite(f.rf,raw).write(f.rc,f.r_write)
+        before=len(f.w.calls)
+        # A syntactically valid raw frame, even one the R actually wrote, is
+        # not accepted without a bound single-use read receipt at G.
+        with self.assertRaisesRegex(m._Failure,"frame_owner_unverified"):f.g.accept_grant(raw)
+        self.assertEqual(len(f.w.calls),before)
+        f=Fixture();raw=f.r.grant();m._FrameWrite(f.rf,raw).write(f.rc,f.r_write)
+        reader=m._Reader("frame",f.gc,f.g_read)
+        reader.poll(f.gc,f.g_read);received=reader.frame();f.g.accept_grant(received)
+        self.assertTrue(reader.consumed)
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.g.accept_grant(received)
+        self.assertEqual(len(f.w.calls),before)
+
+    def test_full_grant_may_arrive_despite_unverified_sender_return(self):
+        for mode in ("interrupt","false","short"):
+            f=Fixture();raw=f.r.grant();native=f.r_api.WriteFile
+            def delivered(h,buf,n,count,overlapped):
+                native(h,buf,n,count,overlapped)
+                if mode=="interrupt":raise OSError("private")
+                if mode=="false":return 0
+                out(count,n-1);return 1
+            f.r_api.WriteFile=delivered
+            writer=m._FrameWrite(f.rf,raw)
+            with self.assertRaises(m._Failure):writer.write(f.rc,f.r_write)
+            self.assertTrue(f.r.failed)
+            self.assertTrue(f.r.remote_admission_possible)
+            self.assertTrue(f.r.grant_delivery_uncertain)
+            self.assertFalse(f.rf.written)
+            self.assertIs(f.r.writer,writer)
+            self.assertIsNotNone(writer.pending_buffer)
+            self.assertIsNotNone(f.r.query.value)
+            self.assertIsNotNone(f.r.guardian.value)
+            self.assertIsNotNone(f.rl.foreign_assignment)
+            # Independently timely valid recipient bytes do not establish a
+            # successful send at R. Even this fixed child may have been admitted.
+            reader=m._Reader("frame",f.gc,f.g_read);reader.poll(f.gc,f.g_read)
+            delivered_frame=reader.frame()
+            f.g.accept_grant(delivered_frame)
+            offer=f.g.create_offer()
+            self.assertEqual(f.w.job["total"],1)
+            self.assertEqual(f.w.job["active"],1)
+            self.assertIsNotNone(f.g.client.process.value)
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.g.accept_grant(delivered_frame)
+            with self.assertRaises(m._Failure):f.g.create_offer()
+            with self.assertRaises(m._Failure):f.r.accept_offer(offer)
+            self.assertEqual(len(f.w.calls),before)
+            self.assertFalse(f.rc.ticket_closed)
+            self.assertNotIn((1,"CloseHandle",(f.r.query.value,)),f.w.calls)
+
+    def test_wait_requested_timeout_uses_final_sample_no_stale_budget(self):
+        for remaining,wanted in ((1500,1),(1000,0)):
+            f=Fixture()
+            f.w.guardian["done"]=True
+            ticks=iter((ARM+9*FREQ, ARM+10*FREQ-remaining,ARM+10*FREQ-remaining+1))
+            def qpc(p):out(p,next(ticks));return 1
+            f.r_api.QueryPerformanceCounter=qpc
+            f.rc.sample() # prior preparatory sample is deliberately stale
+            f.rc.wait(f.guardian,"guardian_process")
+            waits=[args for r,n,args in f.w.calls if r==1 and n=="WaitForSingleObject"]
+            self.assertEqual(waits[-1],(f.guardian.value,wanted))
+        f=Fixture()
+        f.r_api.QueryPerformanceCounter=lambda p:(out(p,f.rc.last-1) or 1)
+        before=sum(n=="WaitForSingleObject" for _,n,_ in f.w.calls)
+        with self.assertRaises(m._Failure):f.rc.wait(f.guardian,"guardian_process")
+        self.assertEqual(sum(n=="WaitForSingleObject" for _,n,_ in f.w.calls),before)
+
+    def test_overlong_fixed_command_rejected_before_child_resource_creation(self):
+        f=Fixture(image_path="C:\\"+"a"*32680+"\\python.exe");f.through_grant()
+        # A path alone may be below the lexical cap, but appending the fixed
+        # child argv makes the complete UTF16 command exceed 32767 units.
+        with self.assertRaisesRegex(m._Failure,"command_unverified"):f.g.create_offer()
+        self.assertTrue(f.g.failed)
+        self.assertNotIn((2,"CreateFileW"),[(r,n) for r,n,_ in f.w.calls])
+
+    def test_guardian_ticket_closes_only_on_confirmed_timely_seal_write_later_finish(self):
+        f=Fixture();f.through_capture()
+        seal=f.g.seal()
+        self.assertFalse(f.gc.ticket_closed)
+        observed=f.deliver(2,seal)
+        self.assertTrue(f.gc.ticket_closed)
+        finish=f.r.settle(observed)
+        self.assertTrue(f.rc.ticket_closed)
+        f.w.tick=f.gc.grant+2*FREQ+100_000 # FINISH now after original ticket, within overall
+        self.assertLess(f.w.tick,ARM+10*FREQ)
+        f.g.accept_finish(f.deliver(1,finish))
+        self.assertEqual(f.g.phase,"finish_received")
+        f.w.guardian["done"]=True
+        self.assertIsNone(f.r.finish_guardian())
+        for mode in ("FALSE","interrupt"):
+            f=Fixture();f.through_capture()
+            seal=f.g.seal()
+            self.assertFalse(f.gc.ticket_closed)
+            original=f.g_api.WriteFile
+            def unproven(*args):
+                original(*args) # complete bytes may already have reached R
+                if mode=="interrupt":raise OSError("private")
+                return 0
+            f.g_api.WriteFile=unproven
+            writer=m._FrameWrite(f.gf,seal)
+            with self.assertRaises(m._Failure):writer.write(f.gc,f.g_write)
+            self.assertFalse(f.gc.ticket_closed)
+            self.assertFalse(f.gf.written)
+            self.assertTrue(f.g.failed)
+            self.assertIsNotNone(writer.pending_buffer)
+            self.assertEqual(f.w.job["total"],1)
+            self.assertEqual(f.w.job["active"],0)
+            # The sender's failed publication cannot claim completed handoff.
+            self.assertNotEqual(f.g.phase,"finish_received")
+
+    def test_changed_or_erased_local_owner_is_not_a_closed_historical_handle(self):
+        for changes in ({"value":None},{"value":777},{"kind":"job_assign"}):
+            f=Fixture();hold=f.r_read
+            for key,value in changes.items():setattr(hold,key,value)
+            before=len(f.w.calls)
+            with self.assertRaises(m._Failure):f.r.grant()
+            self.assertEqual(len(f.w.calls),before)
+            self.assertFalse(hold.closed)
+        f=Fixture();hold=f.r_read;hold.value=777
+        before=len(f.w.calls)
+        with self.assertRaises(m._Failure):f.rl.close_known(f.r_api,(hold,))
+        self.assertEqual(len(f.w.calls),before)
+        self.assertFalse(hold.closed)
