@@ -15,6 +15,17 @@ import zipfile
 from purposeguard import source_kit as kit
 
 
+class SourceKitInventoryTests(unittest.TestCase):
+    def test_all_advertised_modules_in_literal_inventory(self):
+        # Check only the reviewed list, not the workspace or undistributed files.
+        from purposeguard.__main__ import COMMANDS
+
+        names, _ = kit._inventory()
+        required = {f"purposeguard/{module}.py" for module, _, _ in COMMANDS.values()}
+        required.update(("tests/test_assessment_report.py", "checkpoints/PG-ASSESS-UI-0001.md"))
+        self.assertTrue(required <= set(names), sorted(required - set(names)))
+
+
 class SourceKitTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
