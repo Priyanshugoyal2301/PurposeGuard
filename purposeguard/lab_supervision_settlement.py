@@ -82,6 +82,7 @@ class SettlementReview:
     def __init__(self, startup_binding, startup_observations, neutral):
         self._failure = None
         self._startup_reason = None
+        self._startup_evidence_scope = "unavailable"
         self._startup_consistent = self._startup_uncertain = self._startup_peer_possible = False
         self._startup_pending = None
         self._key = self._neutral = None
@@ -91,18 +92,22 @@ class SettlementReview:
         self._receipts = ()
         self._uncertain = False
         try:
-            # At most one ordinary complete E1 record and one trailing
-            # observation. Longer or non-tuple input is not a finite fixture.
-            _require(type(startup_observations) is tuple and len(startup_observations) <= 8,
-                     "invalid_startup_length")
+            # Review at most one complete E1 record and one trailing
+            # observation. An oversized exact tuple cannot admit, but the
+            # bounded prefix must not erase existing unresolved evidence.
+            # Never iterate the unreviewed tail or non-tuple input.
+            _require(type(startup_observations) is tuple, "invalid_startup_length")
+            oversized = len(startup_observations) > 8
+            self._startup_evidence_scope = "bounded_prefix_only" if oversized else "bounded_record"
             gate = e1.StartupAdmission(startup_binding)
-            for observation in startup_observations:
+            for observation in startup_observations[:8]:
                 gate.observe(observation)
             start = gate.finish()
             self._startup_reason = start["reason"]
             self._startup_uncertain = start["raw_uncertainty"]
             self._startup_peer_possible = start["unresolved_peer_receipt_possible"]
             self._startup_pending = start["pending_sequence"]
+            _require(not oversized, "invalid_startup_length")
             _require(start["result"] == "synthetic_arm_consistent"
                      and start["observations_consumed"] == len(startup_observations) == 7,
                      "startup_unverified")
@@ -258,6 +263,7 @@ class SettlementReview:
                 "result":"supplied_handoff_evidence_consistent" if success else "not_ready",
                 "reason":reason,"cleanup":"supplied_settlement_consistent" if settled else "cleanup_unverified",
                 "startup_consistent":self._startup_consistent,"startup_reason":self._startup_reason,
+                "startup_evidence_scope":self._startup_evidence_scope,
                 "startup_pending_sequence":self._startup_pending,
                 "original_origin":None if self._key is None else self._key[-1],
                 "original_arm_tick":self._arm,"startup_accepted_tick":self._startup_tick,

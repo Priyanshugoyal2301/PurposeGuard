@@ -294,3 +294,44 @@ class SettlementReviewTests(unittest.TestCase):
         self.assertEqual(r["cleanup"],"cleanup_unverified")
         self.assertEqual(r,gate.observe(events[0]))
         self.flags(r)
+
+    def test_oversized_e1_record_keeps_bounded_prefix_uncertainty_but_never_admits(self):
+        original=startup()
+        for prefix in (2,4,6):
+            asserted=original[prefix-1].message
+            uncertain=e1.Observation(B,prefix+1,asserted.sender,"delivery_unverified",
+                                     original[prefix].tick,asserted)
+            bounded=original[:prefix]+(uncertain,)+(None,)*(8-prefix-1)
+            before=m.SettlementReview(B,bounded,NID).snapshot()
+            self.assertEqual(before["startup_evidence_scope"],"bounded_record")
+            for extra in ((None,), (None,)*32):
+                gate=m.SettlementReview(B,bounded+extra,NID)
+                after=gate.snapshot()
+                self.assertEqual(after["reason"],"invalid_startup_length")
+                self.assertEqual(after["startup_evidence_scope"],"bounded_prefix_only")
+                self.assertEqual(after["startup_reason"],before["startup_reason"])
+                self.assertEqual(after["startup_pending_sequence"],asserted.sequence)
+                self.assertEqual(after["startup_pending_sequence"],before["startup_pending_sequence"])
+                self.assertTrue(after["raw_uncertainty"] and before["raw_uncertainty"])
+                self.assertTrue(after["unresolved_peer_receipt_possible"] and before["unresolved_peer_receipt_possible"])
+                self.assertFalse(after["startup_consistent"])
+                self.assertIsNone(after["original_arm_tick"])
+                self.assertEqual(after["cleanup"],"cleanup_unverified")
+                self.assertEqual(after,gate.observe(fixture()[0]))
+                self.flags(after)
+            # Non-tuple input is not inspected, so report unavailable scope,
+            # not a purported review of the supplied contents.
+            unknown=m.SettlementReview(B,list(bounded),NID).snapshot()
+            self.assertEqual(unknown["startup_evidence_scope"],"unavailable")
+            self.assertEqual(unknown["result"],"not_ready")
+        # Even a complete consistent seven-observation prefix cannot admit an
+        # oversized record: the unreviewed tail is not evidence.
+        gate=m.SettlementReview(B,original+(None,None),NID)
+        r=gate.snapshot()
+        self.assertEqual(r["reason"],"invalid_startup_length")
+        self.assertEqual(r["startup_evidence_scope"],"bounded_prefix_only")
+        self.assertFalse(r["startup_consistent"])
+        self.assertIsNone(r["original_arm_tick"])
+        self.assertEqual(r["cleanup"],"cleanup_unverified")
+        self.assertEqual(r,gate.observe(fixture()[0]))
+        self.flags(r)
