@@ -449,6 +449,75 @@ class AssessmentReportTests(unittest.TestCase):
         with self.assertRaises(InputError):
             assessment_report.render_html(updated, bad)
 
+    def test_cross_finding_witness_consistency_allows_compatible_reuse(self):
+        record, report = self.result()
+        original = deepcopy(report["findings"])
+        read = next(f for f in original if f["rule_id"] == "read_input")
+        write = next(f for f in original if f["rule_id"] == "preview_no_output")
+        shared_read = dict(read, rule_id="read_input_failure")
+        path = dict(rule_id="path", verdict="violation", evidence_kind="possible_dependency",
+                    event_ids=[read["event_ids"][0], write["event_ids"][0]], scope="Declared possible dependency.",
+                    limitation="Same-actor ordered observations do not establish actual content transfer.")
+        another_path = dict(path, rule_id="path.other", event_ids=[read["event_ids"][0], "other.write"])
+        valid = sorted(original + [shared_read, path, another_path], key=lambda f: f["rule_id"])
+        report["findings"] = valid
+        self.repair_receipt(record, report)
+        self.assertEqual(assessment_report.render_html(record, report).count("<article>"), 5)
+        # Do not accept a freshly rehashed report that claims contradictory
+        # visible roles or operations for one underlying event. Path witness
+        # role is not shown, so only ordered read/write roles can be checked.
+        mutations = [
+            dict(shared_read, scope="Direct rule for file_read on role other."),
+            dict(shared_read, scope="Direct rule for file_write on role fixture_input."),
+            dict(path, event_ids=list(reversed(path["event_ids"]))),
+            dict(another_path, event_ids=["new.read", read["event_ids"][0]]),
+            dict(another_path, event_ids=[write["event_ids"][0], "new.write"]),
+            dict(another_path, event_ids=["other.write", "extra.write"]),
+        ]
+        # Last case deliberately conflicts with a different path's write ID.
+        other = dict(path, rule_id="path.extra", event_ids=["extra.read", "other.write"])
+        for index, replacement in enumerate(mutations):
+            with self.subTest(index=index):
+                bad, updated = deepcopy(report), deepcopy(record)
+                bad["findings"] = sorted([f if f["rule_id"] != replacement["rule_id"] else replacement
+                                          for f in valid] + ([other] if index == 5 else []),
+                                         key=lambda f: f["rule_id"])
+                self.repair_receipt(updated, bad)
+                with self.assertRaises(InputError):
+                    assessment_report.render_html(updated, bad)
+
+    def test_each_rule_kind_cap_including_inconclusive(self):
+        record, report = self.result()
+        for is_direct in (False, True):
+            for conclusive in (False, True):
+                rows = []
+                for index in range(129):
+                    group = index//2
+                    if is_direct:
+                        operation = "file_read" if group < 32 else "file_write"
+                        verdict = "conforms_on_observed_trace" if conclusive else "inconclusive"
+                        row = dict(verdict=verdict, evidence_kind="observed" if conclusive else "insufficient",
+                                   event_ids=[f"event.{group:02d}"] if conclusive else [],
+                                   scope=f"Direct rule for {operation} on role role.{group:02d}.",
+                                   limitation=assessment_report._DIRECT_LIMITS[verdict])
+                    elif conclusive:
+                        row = dict(verdict="violation", evidence_kind="possible_dependency",
+                                   event_ids=[f"read.{index//32}", f"write.{index%32}"],
+                                   scope="Declared possible dependency.",
+                                   limitation="Same-actor ordered observations do not establish actual content transfer.")
+                    else:
+                        row = dict(verdict="inconclusive", evidence_kind="insufficient", event_ids=[], scope="Path rule.",
+                                   limitation="Insufficient observations for this possible dependency rule.")
+                    rows.append(dict(row, rule_id=f"rule.{index:03d}"))
+                with self.subTest(is_direct=is_direct, conclusive=conclusive):
+                    report["findings"] = rows[:128]
+                    self.repair_receipt(record, report)
+                    self.assertEqual(assessment_report.render_html(record, report).count("<article>"), 128)
+                    report["findings"] = rows
+                    self.repair_receipt(record, report)
+                    with self.assertRaises(InputError):
+                        assessment_report.render_html(record, report)
+
     def test_bounded_report_and_capped_witnesses(self):
         record, report = self.result()
         row = report["findings"][0]
@@ -464,13 +533,33 @@ class AssessmentReportTests(unittest.TestCase):
         with self.assertRaises(InputError):
             assessment_report.render_html(record, report)
         row["event_ids"].pop()
-        # Closed maximum renderer input; not new observed workload or score.
-        report["findings"] = [dict(row, rule_id=f"rule.{index:03d}") for index in range(256)]
+        # Maximum renderer input shape: 128 direct and 128 path rows.
+        # Distinct event IDs belong to 64 operation/role groups, with two
+        # compatible conforming result-specific direct rules per group and
+        # shared endpoints across different possible paths. Pure supplied data.
+        direct_rows, by_operation = [], {"file_read": [], "file_write": []}
+        for group in range(64):
+            op = "file_read" if group < 32 else "file_write"
+            witnesses = [f"w{group:02d}.{index:03d}." + "z"*88 for index in range(128)]
+            self.assertTrue(all(len(event) == 96 for event in witnesses))
+            by_operation[op].append(witnesses[0])
+            for result in range(2):
+                direct_rows.append(dict(row, rule_id=f"direct.{group:02d}.{result}",
+                                        scope=f"Direct rule for {op} on role role.{group:02d}.",
+                                        verdict="conforms_on_observed_trace", event_ids=witnesses,
+                                        limitation=assessment_report._DIRECT_LIMITS["conforms_on_observed_trace"]
+                                        + assessment_report._CAPPED))
+        path_rows = [dict(rule_id=f"path.{index:03d}", verdict="violation", evidence_kind="possible_dependency",
+                          event_ids=[by_operation["file_read"][index//32], by_operation["file_write"][index%32]],
+                          scope="Declared possible dependency.",
+                          limitation="Same-actor ordered observations do not establish actual content transfer.")
+                     for index in range(128)]
+        report["findings"] = direct_rows + path_rows
         self.repair_receipt(record, report)
         html = assessment_report.render_html(record, report)
         self.assertLessEqual(len(html.encode()), assessment_report._MAX_HTML)
         self.assertEqual(html.count("<article>"), 256)
-        report["findings"].append(dict(row, rule_id="rule.999"))
+        report["findings"].append(dict(path_rows[-1], rule_id="path.999"))
         self.repair_receipt(record, report)
         with self.assertRaises(InputError):
             assessment_report.render_html(record, report)

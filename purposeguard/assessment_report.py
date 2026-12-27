@@ -41,7 +41,8 @@ _CAPPED = " Only the first supporting event IDs are shown."
 _GAP = "Manifest declares incomplete observation coverage."
 _CLASSES = {"file_read", "file_write"}
 _MISSING = {f"Unobserved event class: {op}.": op for op in _CLASSES}
-_MAX_RULES = 256
+_MAX_KIND_RULES = 128
+_MAX_RULES = 2 * _MAX_KIND_RULES
 _MAX_HTML = 6 * 1024 * 1024
 
 
@@ -138,7 +139,7 @@ def _finding(finding, previous, health, missing):
     else:
         _require(scope == "Path rule." and verdict == "inconclusive"
                  and limitation == "Insufficient observations for this possible dependency rule.")
-    return rule, verdict
+    return rule, verdict, direct.groups() if direct else None
 
 
 def _report(report, receipt):
@@ -151,9 +152,26 @@ def _report(report, receipt):
     rows = report["findings"]
     _require(type(rows) is list and 1 <= len(rows) <= _MAX_RULES)
     counts, previous = dict.fromkeys(VERDICTS, 0), ""
+    direct_count = path_count = 0
+    operations, direct_roles = {}, {}
     for finding in rows:
-        previous, verdict = _finding(finding, previous, report["run_health"], missing)
+        previous, verdict, scope = _finding(finding, previous, report["run_health"], missing)
         counts[verdict] += 1
+        ids = finding["event_ids"]
+        if scope is not None:
+            direct_count += 1
+            _require(direct_count <= _MAX_KIND_RULES)
+            operation, role = scope
+            for event in ids:
+                _require(operations.setdefault(event, operation) == operation
+                         and direct_roles.setdefault(event, role) == role)
+        else:
+            path_count += 1
+            _require(path_count <= _MAX_KIND_RULES)
+            # For a definitive possible path the generated report identifies
+            # an ordered read/write pair, but no role, actor or result fields.
+            for event, operation in zip(ids, ("file_read", "file_write")):
+                _require(operations.setdefault(event, operation) == operation)
     _require(receipt["run_health"] == report["run_health"] and receipt["verdict_counts"] == counts
              and receipt["report_sha256"] == _digest(_canonical(report)))
 
