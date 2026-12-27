@@ -19,7 +19,7 @@ def _snapshot(directory, name, data):
     return path
 
 
-def _assessment(args):
+def _assessment_details(args):
     named = args.dependency or []
     names = {name for name, _ in named}
     if len(names) != len(named) or len(named) > MAX_DEPENDENCIES:
@@ -47,7 +47,7 @@ def _assessment(args):
         if check["status"] == "mismatch":
             # Replay selections are required CLI options, but their paths and
             # contents are intentionally not inspected on this branch.
-            return result
+            return result, None
 
         policy = _decode(contract, "contract")
         labels = (("contract_id", "contract.id"), ("contract_version", "contract.version"),
@@ -68,17 +68,26 @@ def _assessment(args):
         result["replay_receipt"] = dict(FIXED, inputs_sha256=digests,
                                         report_sha256=_digest(_canonical(report)),
                                         run_health=report["run_health"], verdict_counts=counts)
-        return result
+        return result, report
+
+
+def _assessment(args):
+    # Preserve the existing record-only interface and canonical wire bytes.
+    return _assessment_details(args)[0]
+
+
+def _selectors(parser):
+    for role in ("identity", *_FIELDS, "manifest", "trace"):
+        parser.add_argument("--" + role, required=True, action=StoreOnce)
+    parser.add_argument("--dependency", action="append", nargs=2, metavar=("NAME", "PATH"),
+                        help="select one file per declared dependency; repeat for each name")
 
 
 def main(argv=None):
     parser = _Parser(prog="python -m purposeguard assessment-record", description=__doc__,
                      add_help=False, allow_abbrev=False)
     parser.add_argument("--help", action="store_true", help="show this help and exit")
-    for role in ("identity", *_FIELDS, "manifest", "trace"):
-        parser.add_argument("--" + role, required=True, action=StoreOnce)
-    parser.add_argument("--dependency", action="append", nargs=2, metavar=("NAME", "PATH"),
-                        help="select one file per declared dependency; repeat for each name")
+    _selectors(parser)
     args = list(sys.argv[1:] if argv is None else argv)
     if args == ["--help"]:
         parser.print_help()

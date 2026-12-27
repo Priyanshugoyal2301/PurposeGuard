@@ -11,6 +11,7 @@ COMMANDS = {
     "identity": ("assessment_identity", True, "Compare local assessment identity records."),
     "identity-files": ("identity_files", True, "Check selected file bytes against declared assessment hashes."),
     "assessment-record": ("assessment_record", True, "Check measured identity and record local replay evidence."),
+    "assessment-report": ("assessment_report", True, "Render selected identity and recorded evidence as offline HTML."),
     "verify": ("verify_release", True, "Run fixed offline regression checks."),
     "purpose": ("purpose_intake", False, "Review explicit fixture choices and draft a v1 contract."),
     "cohort-intake": ("cohort_intake", True, "Review a declared benchmark cohort without scoring or execution."),
