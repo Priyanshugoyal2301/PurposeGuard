@@ -10,6 +10,8 @@ Pilot with two benign self-authored fixture families (formatters and document ex
 | B2 contextual provenance rules | Same evidence inputs as PurposeGuard: normalized events, workflow context, declarations, resource labels and graph. Allow equivalent rules; list any actual asymmetries. |
 | P PurposeGuard | Same inputs as B2; versioned purpose contract and evidence-graded report. |
 
+The grouped synthetic scorer requires each holdout case’s declared family to match its existing case-name prefix scoring group whenever a split registry is supplied. A mismatch is rejected before replay; this checks metadata consistency, not independent source lineage or behavioral leakage.
+
 Use only the development set for tuning. Ground-truth marks, content checks and scorer metadata are unavailable to the detector. An in-house B2 is a comparator, not a replication of CamQuery. Do not compare held-out accuracy against a known weak rule set and imply superiority over established products.
 
 ## First benchmark: exact expected outcomes

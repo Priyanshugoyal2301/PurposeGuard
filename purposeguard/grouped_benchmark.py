@@ -57,9 +57,11 @@ def evaluate(data=DATA, *, require_split=False):
 
         split = json.loads(split_path.read_text(encoding="utf-8"))
         check_split(split)
-        registry = {entry["case_id"] for entry in split if entry["split"] == "holdout"}
-        if registry != set(corpus):
+        registry = {entry["case_id"]: entry["family"] for entry in split if entry["split"] == "holdout"}
+        if set(registry) != set(corpus):
             raise ValueError("Split/corpus case mismatch")
+        if any(name.split(".")[0] != family for name, family in registry.items()):
+            raise ValueError("Split/corpus family mismatch")
     rows = []
     for name, spec in sorted(corpus.items()):
         contract, manifest, events = _inputs(name, spec)
