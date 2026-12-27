@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -173,6 +174,46 @@ class AssessmentRecordTests(unittest.TestCase):
         self.selected["component"] = PIN / "component-v2.txt"
         self.deps["helper-b"] = self.tmp / "PRIVATE-missing-dependency"
         self.rejected()  # An earlier digest mismatch cannot hide an unreadable selected artifact.
+
+    def test_stdout_completion_requires_exact_count_and_flush(self):
+        class Output:
+            def __init__(self, mode):
+                self.mode = mode
+                self.writes = []
+                self.flushes = 0
+
+            def write(self, data):
+                self.writes.append(data)
+                if self.mode == "write":
+                    raise OSError("PRIVATE write")
+                return {"short": len(data) - 1, "long": len(data) + 1,
+                        "negative": -1, "bool": True, "float": float(len(data)),
+                        "none": None}.get(self.mode, len(data))
+
+            def flush(self):
+                self.flushes += 1
+                if self.mode == "flush":
+                    raise OSError("PRIVATE flush")
+
+        for matches in (True, False):
+            if not matches:
+                self.selected["component"] = PIN / "component-v2.txt"
+            expected = wire(self.expected(matches=matches))
+            for mode in ("valid", "short", "long", "negative", "bool", "float",
+                         "none", "write", "flush"):
+                with self.subTest(matches=matches, mode=mode):
+                    for invoke, message in (
+                        (lambda: assessment_record.main(self.args()), "invalid assessment record request\n"),
+                        (lambda: main([CMD, *self.args()]),
+                         "PurposeGuard assessment-record did not complete. See 'assessment-record --help' for usage.\n"),
+                    ):
+                        output, errors = Output(mode), io.StringIO()
+                        with patch.object(sys, "stdout", SimpleNamespace(buffer=output)), redirect_stderr(errors):
+                            status = invoke()
+                        self.assertEqual(output.writes, [expected])
+                        self.assertEqual(output.flushes, int(mode in ("valid", "flush")))
+                        self.assertEqual(status, int(not matches) if mode == "valid" else 2)
+                        self.assertEqual(errors.getvalue(), "" if mode == "valid" else message)
 
     def test_duplicate_and_absent_options_and_wrong_dependency_sets_reject_without_paths(self):
         args = self.args()

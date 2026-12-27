@@ -41,7 +41,7 @@ The standard-path executable lookups on the original laptop did not find Windows
 
 ## December 23, 2026 update
 
-See [dated verified status](../README.md#verified-status-december-23-2026) and [exact verification record](../checkpoints/PG-VERIFY-0002.md). At 2f672d1, 18/18 fixed offline checks passed on Windows and ordinary development Linux; the previously logged direct Windows unit run was 135/135 before the added timeout regression. The exact fixed-suite deadline was extended from 180 to 600 seconds; all other gates and guest bounds were unchanged. These are engineering regression results. The [first read-only guest pilot](../checkpoints/PG-VM-0003.md) is separate from [resource qualification preparation](../checkpoints/PG-VM-0006.md), which stopped before launch. No new dependency lock, performance, broad isolation or independent research sample is implied.
+See [dated verified status](../README.md#earlier-verification-december-23-2026) and [exact verification record](../checkpoints/PG-VERIFY-0002.md). At 2f672d1, 18/18 fixed offline checks passed on Windows and ordinary development Linux; the previously logged direct Windows unit run was 135/135 before the added timeout regression. The exact fixed-suite deadline was extended from 180 to 600 seconds; all other gates and guest bounds were unchanged. These are engineering regression results. The [first read-only guest pilot](../checkpoints/PG-VM-0003.md) is separate from [resource qualification preparation](../checkpoints/PG-VM-0006.md), which stopped before launch. No new dependency lock, performance, broad isolation or independent research sample is implied.
 
 ### Fixed benign Debian guest pilot (December 23, 2026)
 

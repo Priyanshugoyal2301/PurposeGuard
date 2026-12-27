@@ -96,7 +96,11 @@ def main(argv=None):
         if "--help" in args or len(args) > 16 + 3 * MAX_DEPENDENCIES:
             raise InputError("invalid arguments")
         result = _assessment(parser.parse_args(args))
-        sys.stdout.buffer.write(_canonical(result) + b"\n")
+        data = _canonical(result) + b"\n"
+        count = sys.stdout.buffer.write(data)
+        if type(count) is not int or count != len(data):
+            raise InputError("incomplete record output")
+        sys.stdout.buffer.flush()
     except (OSError, ValueError, TypeError, RecursionError):
         print("invalid assessment record request", file=sys.stderr)
         return 2
