@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from purposeguard.cli_options import StoreOnce
-from purposeguard.replay import InputError, MAX_DOC, MAX_TRACE, replay
+from purposeguard.replay import InputError, MAX_DOC, MAX_TRACE, OPS, replay
 from purposeguard.source_kit import _path, _read
 
 
@@ -17,8 +17,11 @@ _LIMITATION = ("Compares recorded rule verdicts under identical contract bytes; 
                "not proof of security, source identity or equivalent coverage.")
 
 
-def _compare(args):
-    paths, digests, sides, reports = {}, {}, {}, {}
+_CLASS_GAPS = {f"Unobserved event class: {op}.": op for op in OPS}
+
+
+def _comparison_details(args):
+    paths, digests, sides, reports, missing_classes = {}, {}, {}, {}, {}
     with TemporaryDirectory(prefix="purposeguard-compare-") as directory:
         # Snapshot each selected role once; this is not an atomic multi-file capture.
         for role, limit in _LIMITS.items():
@@ -37,6 +40,9 @@ def _compare(args):
             sides[side] = {"manifest_sha256": digests[manifest], "trace_sha256": digests[trace],
                            "run_health": report["run_health"],
                            "coverage_gap_count": len(report["coverage_gaps"])}
+            # Use only known replay-generated labels, never free-form manifest gaps.
+            missing_classes[side] = [_CLASS_GAPS[gap] for gap in report["coverage_gaps"]
+                                     if gap in _CLASS_GAPS]
             reports[side] = {f["rule_id"]: {k: f[k] for k in ("verdict", "evidence_kind", "event_ids")}
                              for f in report["findings"]}
 
@@ -46,11 +52,16 @@ def _compare(args):
     findings = [{"rule_id": rule, "prior": prior[rule], "current": current[rule],
                  "verdict_changed": prior[rule]["verdict"] != current[rule]["verdict"]}
                 for rule in sorted(prior)]
-    return {"comparison_version": "1.0", "scope": "same_contract_recorded_runs",
-            "source_authenticated": False, "safety_certified": False,
-            "cross_run_event_identity_established": False, "contract_sha256": digests["contract"],
-            **sides, "findings": findings, "verdict_changes": sum(f["verdict_changed"] for f in findings),
-            "limitation": _LIMITATION}
+    comparison = {"comparison_version": "1.0", "scope": "same_contract_recorded_runs",
+                  "source_authenticated": False, "safety_certified": False,
+                  "cross_run_event_identity_established": False, "contract_sha256": digests["contract"],
+                  **sides, "findings": findings, "verdict_changes": sum(f["verdict_changed"] for f in findings),
+                  "limitation": _LIMITATION}
+    return comparison, missing_classes
+
+
+def _compare(args):
+    return _comparison_details(args)[0]
 
 
 class _Parser(argparse.ArgumentParser):

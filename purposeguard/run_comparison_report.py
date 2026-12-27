@@ -3,7 +3,7 @@ import sys
 
 from purposeguard.cli_options import StoreOnce
 from purposeguard.replay import InputError
-from purposeguard.run_comparison import _compare, _LIMITS, _Parser
+from purposeguard.run_comparison import _comparison_details, _LIMITS, _Parser
 from purposeguard.run_comparison_html import render_html
 from purposeguard.source_kit import _path, _write_new
 
@@ -28,7 +28,8 @@ def main(argv=None):
         if output is not None and output.suffix.lower() != ".html":
             raise InputError("HTML destination required")
         # Validate both recordings and render everything before creating a destination.
-        data = render_html(_compare(selection)).encode("utf-8")
+        comparison, missing_classes = _comparison_details(selection)
+        data = render_html(comparison, missing_classes=missing_classes).encode("utf-8")
         if output is None:
             sys.stdout.buffer.write(data)
         else:

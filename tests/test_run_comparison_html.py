@@ -15,7 +15,8 @@ import unittest
 from unittest.mock import patch
 
 from purposeguard.__main__ import main
-from purposeguard.run_comparison import _compare
+from purposeguard import run_comparison
+from purposeguard.run_comparison import _compare, _comparison_details
 from purposeguard.run_comparison_html import render_html
 
 
@@ -71,6 +72,9 @@ class ReviewTests(unittest.TestCase):
     def result(self):
         return _compare(Namespace(**{k: str(v) for k, v in self.paths.items()}))
 
+    def details(self):
+        return _comparison_details(Namespace(**{k: str(v) for k, v in self.paths.items()}))
+
     def cli(self, args):
         raw, err = io.BytesIO(), io.StringIO()
         stream = io.TextIOWrapper(raw, encoding="utf-8", newline="\n", write_through=True)
@@ -91,7 +95,10 @@ class ReviewTests(unittest.TestCase):
         return err
 
     def test_actual_command_file_and_stdout_match_pure_render(self):
-        expected = render_html(self.result()).encode()
+        comparison, names = self.details()
+        self.assertEqual(comparison, self.result())
+        self.assertEqual(names, {"prior": [], "current": []})
+        expected = render_html(comparison, missing_classes=names).encode()
         self.assertTrue(expected.endswith(b"\n"))
         output = self.tmp / "review.html"
         base = [sys.executable, "-B", "-m", "purposeguard", CMD, *self.argv()]
@@ -101,6 +108,102 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(output.read_bytes(), expected)
         self.reject([*self.argv(), "--out", str(output)])
         self.assertEqual(output.read_bytes(), expected)
+
+    def test_legacy_pure_render_keeps_historical_demo_bytes(self):
+        comparison, names = self.details()
+        legacy = render_html(comparison)
+        self.assertEqual(legacy, (ROOT / "demo/PurposeGuard-Recorded-Run-Comparison.html").read_text(encoding="utf-8"))
+        self.assertNotIn("unobserved contract-required event classes", legacy)
+        current = render_html(comparison, missing_classes=names)
+        self.assertEqual(current.count("event classes: None reported"), 2)
+        with self.assertRaises(ValueError):
+            render_html(comparison, missing_classes={"prior": ["file_read"], "current": []})
+
+    def set_coverage(self, side, health, observed):
+        manifest = json.loads(self.paths[side + "_manifest"].read_bytes())
+        manifest.update(run_health=health, observed_event_classes=observed, event_count=0,
+                        coverage_gaps=[] if health == "complete" else ["PRIVATE gap text"])
+        self.replace(side + "_manifest", json.dumps(manifest).encode())
+        self.replace(side + "_trace", b"")
+
+    def test_swapped_missing_class_names_same_counts_and_exact_json(self):
+        self.set_coverage("prior", "partial", ["file_read"])
+        self.set_coverage("current", "partial", ["file_write"])
+        comparison, names = self.details()
+        self.assertEqual(names, {"prior": ["file_write"], "current": ["file_read"]})
+        self.assertEqual(comparison, self.result())
+        self.assertEqual(comparison["verdict_changes"], 0)
+        self.assertEqual(comparison["prior"]["coverage_gap_count"], 2)
+        self.assertEqual(comparison["current"]["coverage_gap_count"], 2)
+        self.assertTrue(all(f[side]["verdict"] == "inconclusive"
+                            for f in comparison["findings"] for side in names))
+        rc, out, err = self.cli(self.argv())
+        html = render_html(comparison, missing_classes=names)
+        self.assertEqual((rc, out, err), (0, html.encode(), ""))
+        panels = html.split('<div class="box">')
+        self.assertIn("event classes: <code>file_write</code>", panels[1])
+        self.assertNotIn("<code>file_read</code>", panels[1])
+        self.assertIn("event classes: <code>file_read</code>", panels[2].split("</section>")[0])
+        self.assertNotIn("<code>file_write</code>", panels[2].split("</section>")[0])
+        self.assertNotIn("PRIVATE", html)
+        self.assertNotIn("unobserved contract-required", render_html(comparison))
+        # The compact public v1 representation remains count-only, byte-for-byte.
+        expected = json.dumps(comparison, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        proc = subprocess.run([sys.executable, "-B", "-m", "purposeguard", "run-compare", *self.argv()],
+                              capture_output=True, cwd=ROOT, timeout=30)
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, expected, b""))
+        self.assertNotIn(b"file_read", expected)
+        self.assertNotIn(b"file_write", expected)
+
+    def test_missing_classes_exact_shape_order_count_and_same_digest(self):
+        self.set_coverage("prior", "partial", [])
+        self.set_coverage("current", "failed", ["file_read", "file_write"])
+        comparison, names = self.details()
+        self.assertEqual(names, {"prior": ["file_read", "file_write"], "current": []})
+        html = render_html(comparison, missing_classes=names)
+        self.assertIn("event classes: <code>file_read</code>, <code>file_write</code>", html)
+        self.assertIn("event classes: None reported", html)
+        self.assertIn("Run health: <strong>Failed</strong>", html)
+        self.assertEqual(comparison["current"]["coverage_gap_count"], 1)
+        bad_prior = [["file_write", "file_read"], ["file_read", "file_read"],
+                     ["<not-a-class>", "file_write"], ["file_read"], (),
+                     ["file_read", True], ["file_read", []]]
+        for details in ({}, [], True, {"prior": names["prior"]},
+                        dict(names, extra=[]), dict(names, current=["file_read"]),
+                        *(dict(names, prior=x) for x in bad_prior)):
+            with self.subTest(details=details), self.assertRaises(ValueError):
+                render_html(comparison, missing_classes=details)
+        self.set_coverage("prior", "partial", ["file_read"])
+        self.paths["current_manifest"] = self.paths["prior_manifest"]
+        self.paths["current_trace"] = self.paths["prior_trace"]
+        comparison, names = self.details()
+        self.assertEqual(names, {"prior": ["file_write"], "current": ["file_write"]})
+        self.assertTrue(render_html(comparison, missing_classes=names))
+        with self.assertRaises(ValueError):
+            render_html(comparison, missing_classes=dict(names, current=["file_read"]))
+
+    def test_html_uses_single_snapshot_and_replay_per_side(self):
+        self.set_coverage("prior", "partial", ["file_read"])
+        self.set_coverage("current", "partial", ["file_write"])
+        for role, source in self.paths.copy().items():
+            self.replace(role, source.read_bytes())
+        expected = self.cli(self.argv())
+        reader, replay = run_comparison._read, run_comparison.replay
+        calls, replays = [], []
+        def consume(path, limit):
+            data = reader(path, limit)
+            path.write_bytes(b"PRIVATE changed after read")
+            calls.append(path)
+            return data
+        def observe(contract, manifest, trace):
+            replays.append((contract, manifest, trace))
+            return replay(contract, manifest, trace)
+        with patch.object(run_comparison, "_read", consume), patch.object(run_comparison, "replay", observe):
+            self.assertEqual(self.cli(self.argv()), expected)
+        self.assertCountEqual(calls, list(self.paths.values()))
+        self.assertEqual(len(replays), 2)
+        self.assertEqual(replays[0][0], replays[1][0])
+        self.assertTrue(all(not path.exists() for group in replays for path in group))
 
     def test_scoped_witnesses_exact_digests_and_no_path_disclosure(self):
         self.replace("prior_trace", self.paths["prior_trace"].read_bytes().replace(b'"e2"', b'"prior.write"'))

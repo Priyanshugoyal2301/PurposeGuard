@@ -2,7 +2,7 @@
 from html import escape
 import re
 
-from purposeguard.run_comparison import _LIMITATION
+from purposeguard.run_comparison import _CLASS_GAPS, _LIMITATION
 
 _SIDES = ("prior", "current")
 _FLAGS = ("source_authenticated", "safety_certified", "cross_run_event_identity_established")
@@ -85,6 +85,19 @@ def _validate(data):
     _require(type(data["verdict_changes"]) is int and data["verdict_changes"] == changed)
 
 
+def _validate_missing_classes(comparison, details):
+    _keys(details, *_SIDES)
+    for side in _SIDES:
+        names = details[side]
+        summary = comparison[side]
+        count = summary["coverage_gap_count"] - (summary["run_health"] != "complete")
+        _require(type(names) is list and len(names) == count
+                 and all(type(name) is str and name in _CLASS_GAPS.values() for name in names)
+                 and names == sorted(set(names)))
+    if comparison["prior"]["manifest_sha256"] == comparison["current"]["manifest_sha256"]:
+        _require(details["prior"] == details["current"])
+
+
 _HEAD = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -107,10 +120,14 @@ summary{cursor:pointer;font-weight:650}footer{border-top:1px solid #adbcc1;paddi
 </style></head><body><main>"""
 
 
-def _health_panel(side, summary):
+def _health_panel(side, summary, names=None):
+    details = ""
+    if names is not None:
+        labels = ", ".join(f"<code>{escape(name)}</code>" for name in names) or "None reported"
+        details = f"<p>Replay-reported unobserved contract-required event classes: {labels}</p>"
     return (f'<div class="box"><h3>{side.title()} recording</h3>'
             f'<p>Run health: <strong>{_HEALTH[summary["run_health"]]}</strong></p>'
-            f'<p>Reported coverage gaps: {summary["coverage_gap_count"]}</p></div>')
+            f'<p>Reported coverage gaps: {summary["coverage_gap_count"]}</p>{details}</div>')
 
 
 def _evidence_panel(side, finding):
@@ -122,9 +139,11 @@ def _evidence_panel(side, finding):
             f'<p>Evidence: {_KIND[kind]}</p><p>Local event IDs: {witnesses}</p>{caveat}</div>')
 
 
-def render_html(comparison):
-    """Return a self-contained review of displayed verdicts, not an assessment of source authenticity."""
+def render_html(comparison, *, missing_classes=None):
+    """Review displayed verdicts and optional same-replay missing classes, not source authenticity."""
     _validate(comparison)
+    if missing_classes is not None:
+        _validate_missing_classes(comparison, missing_classes)
     rows, changes = comparison["findings"], comparison["verdict_changes"]
     cards = []
     for row in sorted(rows, key=lambda r: (not r["verdict_changed"], r["rule_id"])):
@@ -133,7 +152,9 @@ def render_html(comparison):
         panels = "".join(_evidence_panel(side, row[side]) for side in _SIDES)
         cards.append(f'<article><h3><code>{escape(row["rule_id"])}</code></h3><p>{badge}</p>'
                      f'<div class="pair">{panels}</div></article>')
-    coverage = "".join(_health_panel(side, comparison[side]) for side in _SIDES)
+    coverage = "".join(_health_panel(side, comparison[side],
+                                     None if missing_classes is None else missing_classes[side])
+                       for side in _SIDES)
     hashes = [f'<dt>Shared contract SHA-256</dt><dd><code>{escape(comparison["contract_sha256"])}</code></dd>']
     for side in _SIDES:
         for role in ("manifest", "trace"):
