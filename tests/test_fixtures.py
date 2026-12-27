@@ -1,5 +1,10 @@
 """Verify benign fixture construction and oracle separation, not detector results."""
+import hashlib
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -70,3 +75,47 @@ class FixtureTests(unittest.TestCase):
         perturb_a = dict(original, in_a="Y")
         self.assertEqual((original[a], original[b]), ("X", "X"))
         self.assertEqual((perturb_a[a], perturb_a[b]), ("Y", "X"))
+
+
+@unittest.skipUnless(shutil.which("git"), "Git is required for checkout verification")
+class FixtureCheckoutTests(unittest.TestCase):
+    def test_byte_bound_synthetic_inputs_survive_autocrlf_checkout(self):
+        # Use only the reviewed synthetic fixture files in an isolated, local
+        # test repository. The source-kit copy need not itself be a Git repo.
+        paths = sorted(p.relative_to(ROOT).as_posix() for p in INPUTS.rglob("*")
+                       if p.is_file() and p.suffix in {".json", ".jsonl"})
+        self.assertTrue(paths)
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            repo, checkout = base / "repo", base / "checkout"
+            repo.mkdir()
+            template = base / "template"
+            template.mkdir()
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull,
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_TEMPLATE_DIR": str(template)}
+
+            def git(directory, *args):
+                return subprocess.run(["git", *args], cwd=directory, env=env,
+                                      check=True, capture_output=True).stdout
+
+            git(repo, "init", "-q")
+            git(repo, "config", "core.autocrlf", "false")
+            (repo / ".gitattributes").write_bytes((ROOT / ".gitattributes").read_bytes())
+            for name in paths:
+                destination = repo / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes((ROOT / name).read_bytes())
+            git(repo, "add", "--", ".gitattributes", *paths)
+            git(repo, "-c", "user.name=Fixture Test", "-c",
+                "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic fixture bytes")
+            git(base, "clone", "-q", "--config", "core.autocrlf=true",
+                str(repo), str(checkout))
+            self.assertEqual(git(checkout, "config", "core.autocrlf").strip(), b"true")
+            for name in paths:
+                with self.subTest(path=name):
+                    attr = git(checkout, "check-attr", "text", "--", name)
+                    self.assertEqual(attr.strip(), f"{name}: text: unset".encode())
+                    blob = git(checkout, "cat-file", "blob", f"HEAD:{name}")
+                    self.assertEqual(hashlib.sha256((checkout / name).read_bytes()).digest(),
+                                     hashlib.sha256(blob).digest())
+                    self.assertEqual(blob, (ROOT / name).read_bytes())

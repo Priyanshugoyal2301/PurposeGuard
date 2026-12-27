@@ -15,6 +15,8 @@ The grouped synthetic scorer requires each holdout case’s declared family to m
 Use only the development set for tuning. Ground-truth marks, content checks and scorer metadata are unavailable to the detector. An in-house B2 is a comparator, not a replication of CamQuery. Do not compare held-out accuracy against a known weak rule set and imply superiority over established products.
 
 ## First benchmark: exact expected outcomes
+Synthetic contract, manifest and trace JSON/JSONL files are byte-bound inputs for frozen receipts and reports. Their Git attributes preserve the committed bytes on checkout, including Windows with autocrlf enabled. Do not normalize runtime inputs or regenerate frozen outputs to compensate for checkout conversion.
+
 1. Same local output write under preview and export. Preview violates its contract; export conforms on that trace. B0 cannot distinguish them from the trace alone. B1 and B2 can when configured equivalently, so this is a context demonstration, not proof P is better.
 2. Two benign fixtures with the same decodable metadata (including size where recorded) but different actual local output dependency. Only the independent scorer tests dependency. Both must be inconclusive for exact data flow; direct authorization remains separately decidable.
 3. Deliberately partial trace missing an event class: affected claims are inconclusive; independent directly observed violations still stand. Include failed versus successful operations.

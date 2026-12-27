@@ -12,3 +12,6 @@ benchmark/holdout-v1/** -text
 purposeguard/holdout_pcm_worker.py text eol=lf
 release/source-kit-files.json text eol=lf
 benchmark/cohort-intake-v1/rehearsal.json -text
+# Synthetic replay inputs bind exact bytes in frozen receipts and reports.
+fixtures/synthetic/**/*.json -text
+fixtures/synthetic/**/*.jsonl -text
